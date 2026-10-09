@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tribute & Donation Dashboard</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+</head>
+<body>
+
+  <div class="dashboard-container">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="badge-tag">
+        <span class="pulse-dot"></span>
+        <span id="honoreeTag">Live Memorial Fund & Tribute Board</span>
+      </div>
+      <h1 class="app-title" id="pageTitle">Tribute Board & Fund Collection</h1>
+      <p class="app-subtitle" id="pageSubtitle">
+        All verified donations, remarks, and tributes. Anyone with this link can view the latest verified records.
+      </p>
+    </header>
+
+    <!-- Stats Bar -->
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-icon">💰</div>
+        <div class="stat-info">
+          <h3>Total Funds Raised</h3>
+          <div class="stat-value" id="statTotalAmount">₦0.00</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">👥</div>
+        <div class="stat-info">
+          <h3>Verified Donors</h3>
+          <div class="stat-value" id="statTotalDonors">0</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">⏱️</div>
+        <div class="stat-info">
+          <h3>Pending Approvals</h3>
+          <div class="stat-value" id="statPendingCount">0</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toolbar & Search -->
+    <div class="toolbar">
+      <div class="search-box">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="searchInput" placeholder="Search by name, nickname, or remarks...">
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+        <div class="refresh-status">
+          <span class="pulse-dot"></span>
+          <span id="lastUpdatedText">Live: Updated just now</span>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="refreshBtn">
+          🔄 Refresh
+        </button>
+        <button class="btn btn-secondary btn-sm" id="exportBtn">
+          📥 Download CSV
+        </button>
+        <a href="/donate" class="btn btn-primary btn-sm">
+          + Make a Donation
+        </a>
+      </div>
+    </div>
+
+    <!-- Data Table -->
+    <div class="table-responsive">
+      <table id="donationsTable">
+        <thead>
+          <tr>
+            <th style="width: 60px;">#</th>
+            <th>Name of Sender <br><span style="font-weight: normal; font-size: 11px; color: #888;">(From Bank Transfer)</span></th>
+            <th>Common Name / Nickname</th>
+            <th>Amount</th>
+            <th>Remark</th>
+            <th id="thFinalWords">Final Words to Honoree</th>
+            <th>Date Verified</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody">
+          <tr>
+            <td colspan="7" style="text-align: center; padding: 40px; color: var(--text-secondary);">
+              Loading verified records...
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Navigation Footer -->
+    <div class="nav-links">
+      <a href="/donate">✍️ Submit a New Tribute & Donation</a>
+    </div>
+  </div>
+
+  <script src="/js/dashboard.js"></script>
+</body>
+</html>
+

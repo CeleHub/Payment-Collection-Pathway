@@ -1,0 +1,26 @@
+{
+  "name": "payment-collection-pathway",
+  "version": "1.0.0",
+  "description": "",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node test/test-flow.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "axios": "^1.20.0",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.7",
+    "express": "^5.3.0",
+    "imapflow": "^2.3.0",
+    "mailparser": "^3.9.37",
+    "node-telegram-bot-api": "^2.1.0",
+    "nodemailer": "^10.0.16",
+    "sqlite3": "^6.0.1"
+  }
+}

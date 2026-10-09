@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Donation & Tribute Portal</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+</head>
+<body>
+
+  <div class="container">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="badge-tag">
+        <span>🕊️</span>
+        <span id="honoreeTag">Honoring a Special Life</span>
+      </div>
+      <h1 class="app-title" id="pageTitle">Donation & Tribute Portal</h1>
+      <p class="app-subtitle" id="pageSubtitle">
+        Submit your tribute, nickname, and bank transfer details below. You will receive an instant confirmation via Email, WhatsApp, and Telegram once received.
+      </p>
+    </header>
+
+    <!-- Main Card -->
+    <div class="card">
+      <form id="donationForm">
+        <div class="form-grid">
+          
+          <!-- Sender Bank Name -->
+          <div class="form-group">
+            <label for="sender_bank_name">
+              Sender Name on Bank Transfer <span style="color:#d83b01;">*</span>
+              <span class="label-desc">(As it appears on your PalmPay/Bank account)</span>
+            </label>
+            <input type="text" id="sender_bank_name" name="sender_bank_name" placeholder="e.g., Alabi Chidi Adeola" required>
+          </div>
+
+          <!-- Common Name / Nickname -->
+          <div class="form-group">
+            <label for="nickname">
+              Common Name / Nickname <span style="color:#d83b01;">*</span>
+              <span class="label-desc">(Displayed publicly on the board)</span>
+            </label>
+            <input type="text" id="nickname" name="nickname" placeholder="e.g., Ade / Big Chidi" required>
+          </div>
+
+          <!-- Amount -->
+          <div class="form-group full-width">
+            <label for="amount">
+              Donation Amount (<span id="currencySymbol">₦</span>) <span style="color:#d83b01;">*</span>
+            </label>
+            <input type="number" id="amount" name="amount" min="100" step="100" placeholder="Enter amount (e.g., 10000)" required>
+            <div class="amount-chips">
+              <button type="button" class="amount-chip" data-amount="5000">₦5,000</button>
+              <button type="button" class="amount-chip" data-amount="10000">₦10,000</button>
+              <button type="button" class="amount-chip" data-amount="20000">₦20,000</button>
+              <button type="button" class="amount-chip" data-amount="50000">₦50,000</button>
+              <button type="button" class="amount-chip" data-amount="100000">₦100,000</button>
+            </div>
+          </div>
+
+          <!-- Remark -->
+          <div class="form-group full-width">
+            <label for="remark">
+              Transfer Remark / Description
+              <span class="label-desc">(The note you will type in your bank app narration)</span>
+            </label>
+            <input type="text" id="remark" name="remark" placeholder="e.g., Memorial support from Ade">
+          </div>
+
+          <!-- Final words to Honoree -->
+          <div class="form-group full-width">
+            <label for="final_words" id="finalWordsLabel">
+              Final Words to Honoree
+              <span class="label-desc">(A personal message or tribute)</span>
+            </label>
+            <textarea id="final_words" name="final_words" rows="3" placeholder="Share your heartfelt message, memories, or final words..."></textarea>
+          </div>
+
+          <!-- Single Preferred Confirmation Channel (To avoid overloading the system) -->
+          <div class="form-group full-width">
+            <label>
+              Choose Where to Receive Your Payment Confirmation <span style="color:#d83b01;">*</span>
+              <span class="label-desc">(Select one method: WhatsApp, Telegram, or Email)</span>
+            </label>
+            <div class="channel-selector">
+              <label class="channel-option active" id="optionWhatsapp">
+                <input type="radio" name="preferred_channel" value="whatsapp" checked>
+                <span>💬 WhatsApp</span>
+              </label>
+              <label class="channel-option" id="optionTelegram">
+                <input type="radio" name="preferred_channel" value="telegram">
+                <span>✈️ Telegram</span>
+              </label>
+              <label class="channel-option" id="optionEmail">
+                <input type="radio" name="preferred_channel" value="email">
+                <span>✉️ Email</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Single Dynamic Contact Field -->
+          <div class="form-group full-width" id="contactFieldGroup">
+            <label for="contact_value" id="contactLabel">
+              WhatsApp Phone Number <span style="color:#d83b01;">*</span>
+              <span class="label-desc" id="contactDesc">(We will send your payment receipt to this number)</span>
+            </label>
+            <input type="text" id="contact_value" name="contact_value" placeholder="e.g., 08012345678" required>
+          </div>
+
+        </div>
+
+        <div style="margin-top: 24px;">
+          <button type="submit" class="btn btn-primary" id="submitBtn">
+            <span>Continue to Bank Transfer Details</span>
+            <span>➔</span>
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Navigation link to live dashboard -->
+    <div class="nav-links">
+      <a href="/dashboard">📊 View Live Public Dashboard & Tributes ➔</a>
+    </div>
+  </div>
+
+  <!-- Bank Transfer Instruction Modal -->
+  <div class="modal-overlay" id="transferModal">
+    <div class="modal-card">
+      <div style="text-align: center; margin-bottom: 20px;">
+        <div style="font-size: 36px; margin-bottom: 8px;">🏦</div>
+        <h2 style="font-size: 22px; font-weight: 700;">Complete Bank Transfer</h2>
+        <p style="font-size: 14px; color: var(--text-secondary);">
+          Your tribute pledge has been recorded. Please transfer the pledged amount now.
+        </p>
+      </div>
+
+      <div class="bank-detail-box">
+        <div class="bank-row">
+          <span class="bank-label">Bank Name:</span>
+          <span class="bank-val" id="modalBankName">PalmPay</span>
+        </div>
+        <div class="bank-row">
+          <span class="bank-label">Account Number:</span>
+          <span class="bank-val">
+            <span id="modalAccountNum">8012345678</span>
+            <button class="copy-btn" onclick="copyToClipboard('modalAccountNum')">Copy</button>
+          </span>
+        </div>
+        <div class="bank-row">
+          <span class="bank-label">Account Name:</span>
+          <span class="bank-val" id="modalAccountName">Donation Account</span>
+        </div>
+        <div class="bank-row">
+          <span class="bank-label">Amount:</span>
+          <span class="bank-val" id="modalAmount" style="color: var(--success);">₦0.00</span>
+        </div>
+        <div class="bank-row" style="background: #e8f4fd; padding: 8px 10px; border-radius: 6px; margin-top: 8px;">
+          <span class="bank-label" style="font-weight: 600; color: #004578;">Reference Code:</span>
+          <span class="bank-val" style="color: #0078d4;">
+            <span id="modalRefCode">DON-XXXX</span>
+            <button class="copy-btn" onclick="copyToClipboard('modalRefCode')">Copy</button>
+          </span>
+        </div>
+      </div>
+
+      <div class="alert-callout">
+        ⚠️ <strong>Important:</strong> Put reference code <strong id="modalRefCodeCallout">DON-XXXX</strong> in your transfer remark/narration so your payment confirms immediately!
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 20px;">
+        <button class="btn btn-primary" onclick="closeModalAndRedirect()">
+          I Have Made The Transfer
+        </button>
+        <button class="btn btn-secondary" onclick="closeModal()">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/donate.js"></script>
+</body>
+</html>
+

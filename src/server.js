@@ -1,0 +1,50 @@
+const express = require('express');
+const cors = require('cors');
+const path = require('path');
+const config = require('./config');
+const donationRoutes = require('./routes/donationRoutes');
+const { initTelegramBot } = require('./services/telegramBot');
+
+const app = express();
+
+// Middlewares
+app.use(cors());
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Serve static assets from public directory
+app.use(express.static(path.join(__dirname, '../public')));
+
+// Mount API routes
+app.use('/api', donationRoutes);
+
+// Friendly URL aliases
+app.get('/dashboard', (req, res) => {
+  res.sendFile(path.join(__dirname, '../public/dashboard.html'));
+});
+
+app.get('/donate', (req, res) => {
+  res.sendFile(path.join(__dirname, '../public/index.html'));
+});
+
+// Start Telegram Bot
+initTelegramBot();
+
+// Start Automated PalmPay Email Listener (if IMAP_ENABLED=true)
+const { startEmailListener } = require('./services/emailListener');
+startEmailListener();
+
+// Start HTTP Server
+const server = app.listen(config.port, () => {
+  console.log(`\n======================================================`);
+  console.log(`🚀 Payment Collection & Tribute Pathway is LIVE!`);
+  console.log(`📡 URL: http://localhost:${config.port}`);
+  console.log(`📝 Donor Form: http://localhost:${config.port}/donate`);
+  console.log(`📊 Public Dashboard: http://localhost:${config.port}/dashboard`);
+  console.log(`💙 Honoree: "${config.honoreeName}"`);
+  console.log(`🏦 Receiving Bank: ${config.bank.name} (${config.bank.accountNumber})`);
+  console.log(`======================================================\n`);
+});
+
+module.exports = { app, server };
+
