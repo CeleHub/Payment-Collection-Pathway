@@ -97,6 +97,13 @@ async function sendBaileysMessage(rawPhone, messageText) {
   const jid = `${phone}@s.whatsapp.net`;
 
   try {
+    // Send typing indicator for natural pacing (protects account from bot heuristics)
+    try {
+      await sock.sendPresenceUpdate('composing', jid);
+      await new Promise(r => setTimeout(r, 1200));
+      await sock.sendPresenceUpdate('paused', jid);
+    } catch (_) {}
+
     const result = await sock.sendMessage(jid, { text: messageText });
     console.log(`✅ [WhatsApp:Baileys] Sent confirmation to +${phone} (Msg ID: ${result.key?.id})`);
     return {

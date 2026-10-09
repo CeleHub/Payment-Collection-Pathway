@@ -105,6 +105,92 @@ class SimpleTelegramBot extends EventEmitter {
 
 let bot = null;
 
+// High-capacity Paginated Pending Viewer (handles hundreds of unverified records gracefully)
+async function renderPendingPage(chatId, messageId = null, page = 1, searchQuery = '') {
+  if (!bot) return;
+
+  const all = await dbService.getAllDonations(300);
+  let pending = all.filter(d => d.status === 'pending');
+
+  if (searchQuery) {
+    const q = searchQuery.toLowerCase().trim();
+    pending = pending.filter(d => 
+      (d.sender_bank_name && d.sender_bank_name.toLowerCase().includes(q)) ||
+      (d.first_name && d.first_name.toLowerCase().includes(q)) ||
+      (d.last_name && d.last_name.toLowerCase().includes(q)) ||
+      (d.reference_code && d.reference_code.toLowerCase().includes(q)) ||
+      (d.whatsapp_number && d.whatsapp_number.includes(q))
+    );
+  }
+
+  if (pending.length === 0) {
+    const text = searchQuery 
+      ? `🔍 No pending pledges found matching "${searchQuery}".` 
+      : `✅ There are no pending transfers right now. All caught up!`;
+    if (messageId) {
+      return bot.editMessageText(text, { chat_id: chatId, message_id: messageId });
+    } else {
+      return bot.sendMessage(chatId, text);
+    }
+  }
+
+  const PAGE_SIZE = 5;
+  const totalPages = Math.ceil(pending.length / PAGE_SIZE);
+  const currentPage = Math.max(1, Math.min(page, totalPages));
+  const startIndex = (currentPage - 1) * PAGE_SIZE;
+  const pageItems = pending.slice(startIndex, startIndex + PAGE_SIZE);
+
+  let text = `⏳ *PENDING UNVERIFIED TRANSFERS* (Total: ${pending.length})\n`;
+  if (searchQuery) text += `🔎 Filter: "${searchQuery}"\n`;
+  text += `📄 Page ${currentPage} of ${totalPages}\n\n`;
+
+  pageItems.forEach((item, idx) => {
+    const num = startIndex + idx + 1;
+    const donorName = item.first_name ? `${item.first_name} ${item.last_name || ''}`.trim() : item.sender_bank_name;
+    text += `${num}. *${item.reference_code}* — ${donorName}\n`;
+    text += `   📱 WhatsApp: \`${item.whatsapp_number || 'N/A'}\`\n\n`;
+  });
+
+  text += `💡 _Tap a button below to verify, or search:_ \`/pending <name>\``;
+
+  // Build inline keyboard
+  const actionRow = pageItems.map((item, idx) => ({
+    text: `✅ #${startIndex + idx + 1} (${item.reference_code})`,
+    callback_data: `verify:${item.reference_code}`
+  }));
+
+  const inline_keyboard = [];
+  for (let i = 0; i < actionRow.length; i += 2) {
+    inline_keyboard.push(actionRow.slice(i, i + 2));
+  }
+
+  if (totalPages > 1) {
+    const navRow = [];
+    if (currentPage > 1) {
+      navRow.push({ text: '⬅️ Prev', callback_data: `pending_page:${currentPage - 1}:${searchQuery}` });
+    }
+    navRow.push({ text: `Page ${currentPage}/${totalPages}`, callback_data: 'noop' });
+    if (currentPage < totalPages) {
+      navRow.push({ text: 'Next ➡️', callback_data: `pending_page:${currentPage + 1}:${searchQuery}` });
+    }
+    inline_keyboard.push(navRow);
+  }
+
+  if (messageId) {
+    await bot.editMessageText(text, {
+      chat_id: chatId,
+      message_id: messageId,
+      parse_mode: 'Markdown',
+      reply_markup: { inline_keyboard }
+    });
+  } else {
+    await bot.sendMessage(chatId, text, {
+      parse_mode: 'Markdown',
+      reply_markup: { inline_keyboard }
+    });
+  }
+}
+
 function initTelegramBot() {
   if (!config.telegram.botToken || config.telegram.botToken === 'your_telegram_bot_token') {
     console.log('ℹ️  [Telegram Bot] No valid TELEGRAM_BOT_TOKEN provided. Running in simulation mode.');
@@ -119,30 +205,14 @@ function initTelegramBot() {
     // Command: /start
     bot.onText(/\/start(.*)/, async (msg, match) => {
       const chatId = msg.chat.id;
-      const param = match[1] ? match[1].trim() : '';
-
-      if (param.startsWith('ref_')) {
-        const refCode = param.replace('ref_', '');
-        const donation = await dbService.getDonationByReference(refCode);
-        if (donation) {
-          return bot.sendMessage(
-            chatId,
-            `👋 Hello! We found your donation reference \`${refCode}\`.\n\n` +
-            `Status: *${donation.status.toUpperCase()}*\n` +
-            `Amount: *${config.bank.currencySymbol}${Number(donation.amount).toLocaleString()}*\n` +
-            `We will notify you here as soon as your transfer is verified!`,
-            { parse_mode: 'Markdown' }
-          );
-        }
-      }
-
       bot.sendMessage(
         chatId,
         `👋 *Welcome to the Donation & Tribute Notification Bot*\n\n` +
         `This bot provides instant payment confirmations and admin verification controls for *${config.honoreeName}*.\n\n` +
         `*Commands:*\n` +
         `• /stats - View current total raised and contributor counts\n` +
-        `• /pending - View pending bank transfers awaiting approval\n` +
+        `• /pending - View unverified pledges (with fast pagination)\n` +
+        `• /pending <name> - Search pending pledges by donor name or phone\n` +
         `• /verify <REF> - Manually verify a donation reference`,
         { parse_mode: 'Markdown' }
       );
@@ -167,40 +237,11 @@ function initTelegramBot() {
       }
     });
 
-    // Command: /pending
-    bot.onText(/\/pending/, async (msg) => {
+    // Command: /pending or /pending <search query>
+    bot.onText(/\/pending(?:\s+(.*))?/, async (msg, match) => {
+      const query = match[1] ? match[1].trim() : '';
       try {
-        const all = await dbService.getAllDonations(20);
-        const pending = all.filter(d => d.status === 'pending');
-
-        if (pending.length === 0) {
-          return bot.sendMessage(msg.chat.id, '✅ There are no pending transfers right now. All caught up!');
-        }
-
-        bot.sendMessage(msg.chat.id, `⏳ *Pending Transfers (${pending.length}):*`, { parse_mode: 'Markdown' });
-
-        for (const item of pending) {
-          const formattedAmount = `${config.bank.currencySymbol}${Number(item.amount).toLocaleString()}`;
-          const message = 
-            `📋 *${item.reference_code}* | *${formattedAmount}*\n` +
-            `• Bank Sender: *${item.sender_bank_name}*\n` +
-            `• Nickname: ${item.nickname}\n` +
-            `• Remark: ${item.remark || 'N/A'}`;
-
-          const keyboard = {
-            inline_keyboard: [
-              [
-                { text: '✅ Approve & Notify', callback_data: `verify:${item.reference_code}` },
-                { text: '❌ Reject', callback_data: `reject:${item.reference_code}` }
-              ]
-            ]
-          };
-
-          await bot.sendMessage(msg.chat.id, message, {
-            parse_mode: 'Markdown',
-            reply_markup: keyboard
-          });
-        }
+        await renderPendingPage(msg.chat.id, null, 1, query);
       } catch (err) {
         bot.sendMessage(msg.chat.id, `❌ Error: ${err.message}`);
       }
@@ -215,11 +256,11 @@ function initTelegramBot() {
           return bot.sendMessage(msg.chat.id, `❌ Donation reference \`${ref}\` not found.`, { parse_mode: 'Markdown' });
         }
         
-        dispatchAllConfirmations(result.record, bot);
+        dispatchAllConfirmations(result.record);
 
         bot.sendMessage(
           msg.chat.id,
-          `✅ *${ref} has been verified!*\n\nConfirmations dispatched to Email, Telegram & WhatsApp.`,
+          `✅ *${ref} has been verified!*\n\nWhatsApp confirmation dispatched with tribute link.`,
           { parse_mode: 'Markdown' }
         );
       } catch (err) {
@@ -230,22 +271,34 @@ function initTelegramBot() {
     // Handle Inline Button clicks
     bot.on('callback_query', async (query) => {
       const { data, message, id } = query;
-      if (!data) return;
+      if (!data || data === 'noop') {
+        return bot.answerCallbackQuery(id);
+      }
 
-      const [action, ref] = data.split(':');
+      const [action, param1, param2] = data.split(':');
 
-      if (action === 'verify') {
+      if (action === 'pending_page') {
+        const page = parseInt(param1, 10) || 1;
+        const searchQuery = param2 || '';
+        try {
+          await renderPendingPage(message.chat.id, message.message_id, page, searchQuery);
+          bot.answerCallbackQuery(id);
+        } catch (err) {
+          bot.answerCallbackQuery(id, { text: `Error: ${err.message}`, show_alert: true });
+        }
+      } else if (action === 'verify') {
+        const ref = param1;
         try {
           const result = await dbService.verifyDonation(ref, 'Verified via Telegram Inline Button');
           if (!result.record) {
             return bot.answerCallbackQuery(id, { text: 'Record not found!', show_alert: true });
           }
 
-          dispatchAllConfirmations(result.record, bot);
+          dispatchAllConfirmations(result.record);
 
           await bot.editMessageText(
             `${message.text}\n\n✅ *STATUS: VERIFIED & CONFIRMED*\n` +
-            `Emails, Telegram and WhatsApp notifications dispatched.`,
+            `WhatsApp confirmation dispatched with personal tribute edit link.`,
             {
               chat_id: message.chat.id,
               message_id: message.message_id,
@@ -253,11 +306,12 @@ function initTelegramBot() {
             }
           );
 
-          bot.answerCallbackQuery(id, { text: `✅ ${ref} verified successfully! Notifications sent.` });
+          bot.answerCallbackQuery(id, { text: `✅ ${ref} verified successfully!` });
         } catch (err) {
           bot.answerCallbackQuery(id, { text: `Error: ${err.message}`, show_alert: true });
         }
       } else if (action === 'reject') {
+        const ref = param1;
         try {
           await dbService.rejectDonation(ref);
           await bot.editMessageText(
@@ -273,9 +327,8 @@ function initTelegramBot() {
           bot.answerCallbackQuery(id, { text: `Error: ${err.message}`, show_alert: true });
         }
       } else if (action === 'reassign') {
-        const parts = data.split(':');
-        const directRef = parts[1];
-        const targetRef = parts[2];
+        const directRef = param1;
+        const targetRef = param2;
 
         try {
           const result = await dbService.reassignDirectDonation(directRef, targetRef);
@@ -283,7 +336,7 @@ function initTelegramBot() {
             return bot.answerCallbackQuery(id, { text: 'Record not found for re-assignment!', show_alert: true });
           }
 
-          dispatchAllConfirmations(result.record, bot);
+          dispatchAllConfirmations(result.record);
 
           await bot.editMessageText(
             `${message.text}\n\n✅ *STATUS: RE-ASSIGNED TO ${result.record.nickname || result.record.sender_bank_name} (${targetRef})*\n` +
@@ -311,29 +364,23 @@ function initTelegramBot() {
 
 async function notifyAdminNewPledge(donation) {
   if (!bot || !config.telegram.adminChatId) {
-    console.log(`[Admin Bot Alert (Simulated)] New submission for ${donation.reference_code} (${donation.sender_bank_name} - ${config.bank.currencySymbol}${donation.amount})`);
+    console.log(`[Admin Bot Alert (Simulated)] New submission for ${donation.reference_code} (${donation.sender_bank_name})`);
     return;
   }
 
-  const formattedAmount = `${config.bank.currencySymbol}${Number(donation.amount).toLocaleString()}`;
   const alertText = 
 `🔔 *NEW DONATION PLEDGE SUBMITTED*
 
 • *Ref Code:* \`${donation.reference_code}\`
-• *Bank Sender Name:* *${donation.sender_bank_name}*
-• *Nickname:* ${donation.nickname}
-• *Amount:* *${formattedAmount}*
-• *Remark:* ${donation.remark || 'None'}
-• *Email:* ${donation.email || 'None'}
+• *Donor Name:* *${donation.sender_bank_name}*
 • *WhatsApp:* ${donation.whatsapp_number || 'None'}
-${donation.final_words ? `• *Final words to ${config.honoreeName}:*\n_"${donation.final_words}"_\n` : ''}
 💡 _Check your ${config.bank.name} app. When the transfer arrives, tap below to confirm:_`;
 
   const keyboard = {
     inline_keyboard: [
       [
-        { text: '✅ Verify & Dispatch All Alerts', callback_data: `verify:${donation.reference_code}` },
-        { text: '❌ Reject', callback_data: `reject:${donation.reference_code}` }
+        { text: '✅ Verify & Send WhatsApp Link', callback_data: `verify:${donation.reference_code}` },
+        { text: '❌ Dismiss', callback_data: `reject:${donation.reference_code}` }
       ]
     ]
   };
