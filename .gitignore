@@ -1,5 +1,6 @@
 node_modules/
 database.sqlite
+whatsapp_auth/
 .env
 .DS_Store
 *.log

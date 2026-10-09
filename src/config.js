@@ -34,8 +34,9 @@ module.exports = {
     from: process.env.EMAIL_FROM || 'Tribute Committee <noreply@example.com>'
   },
 
-  // WhatsApp (Meta Cloud API or Custom Gateway)
+  // WhatsApp (Provider: 'baileys' for QR Code scan, or 'meta' for Cloud API)
   whatsapp: {
+    provider: process.env.WHATSAPP_PROVIDER || 'baileys',
     token: process.env.WHATSAPP_TOKEN || '',
     phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || '',
     customGatewayUrl: process.env.WHATSAPP_CUSTOM_GATEWAY_URL || ''

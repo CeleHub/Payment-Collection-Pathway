@@ -206,7 +206,20 @@ ${config.baseUrl}/dashboard
 
 Thank you for your love and support! ❤️`;
 
-  // 1. Meta WhatsApp Cloud API
+  // 1. Baileys Local QR Bridge (Method 2)
+  if (config.whatsapp.provider === 'baileys') {
+    const { sendBaileysMessage, isWhatsAppReady } = require('./whatsappService');
+    if (isWhatsAppReady()) {
+      return await sendBaileysMessage(phone, messageBody);
+    } else {
+      const waDirectUrl = `https://wa.me/${phone}?text=${encodeURIComponent(messageBody)}`;
+      console.log(`[Notifier:WhatsApp (Simulated)] Baileys QR bridge is waiting for scan.`);
+      console.log(`Direct fallback link: ${waDirectUrl}`);
+      return { success: true, simulated: true, directUrl: waDirectUrl };
+    }
+  }
+
+  // 2. Meta WhatsApp Cloud API (Method 1)
   if (config.whatsapp.token && config.whatsapp.phoneNumberId) {
     try {
       const url = `https://graph.facebook.com/v19.0/${config.whatsapp.phoneNumberId}/messages`;

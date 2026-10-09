@@ -34,6 +34,10 @@ initTelegramBot();
 const { startEmailListener } = require('./services/emailListener');
 startEmailListener();
 
+// Start WhatsApp QR Bridge (if WHATSAPP_PROVIDER=baileys)
+const { initWhatsAppBridge } = require('./services/whatsappService');
+initWhatsAppBridge();
+
 // Start HTTP Server
 const server = app.listen(config.port, () => {
   console.log(`\n======================================================`);
