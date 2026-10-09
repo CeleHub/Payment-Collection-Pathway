@@ -32,6 +32,14 @@ db.serialize(() => {
     )
   `);
 
+  // Table to track processed email Message-IDs (prevents double-processing & allows scanning read emails)
+  db.run(`
+    CREATE TABLE IF NOT EXISTS processed_emails (
+      message_id TEXT PRIMARY KEY,
+      processed_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
   // Migrate existing databases if column missing
   db.run(`ALTER TABLE donations ADD COLUMN preferred_channel TEXT DEFAULT 'whatsapp'`, (err) => {
     // Ignore error if column already exists
@@ -193,6 +201,26 @@ const dbService = {
       db.all(sql, [limit], (err, rows) => {
         if (err) return reject(err);
         resolve(rows || []);
+      });
+    });
+  },
+
+  isEmailProcessed: (messageId) => {
+    return new Promise((resolve, reject) => {
+      if (!messageId) return resolve(false);
+      db.get('SELECT 1 FROM processed_emails WHERE message_id = ?', [messageId], (err, row) => {
+        if (err) return reject(err);
+        resolve(!!row);
+      });
+    });
+  },
+
+  markEmailProcessed: (messageId) => {
+    return new Promise((resolve, reject) => {
+      if (!messageId) return resolve(false);
+      db.run('INSERT OR IGNORE INTO processed_emails (message_id) VALUES (?)', [messageId], (err) => {
+        if (err) return reject(err);
+        resolve(true);
       });
     });
   }

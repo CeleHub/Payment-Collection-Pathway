@@ -65,8 +65,11 @@ async function startEmailListener() {
   }
 }
 
+const { dbService } = require('../db');
+
 /**
- * Checks for unread credit alert emails from PalmPay
+ * Checks for credit alert emails from PalmPay (searches recent emails to ensure
+ * none are missed even if already opened on mobile or laptop)
  */
 async function checkUnreadPalmpayEmails() {
   if (isChecking || !imapClient || !imapClient.usable) return;
@@ -76,13 +79,12 @@ async function checkUnreadPalmpayEmails() {
     const lock = await imapClient.getMailboxLock('INBOX');
 
     try {
-      // Search for unread emails
-      const searchCriteria = { seen: false };
+      // Look back 48 hours so we never miss an alert even if the user opened it
+      const twoDaysAgo = new Date(Date.now() - 48 * 60 * 60 * 1000);
+      const searchCriteria = { since: twoDaysAgo };
       const messages = await imapClient.search(searchCriteria, { uid: true });
 
       if (messages && messages.length > 0) {
-        console.log(`[Email Listener] Found ${messages.length} unread email(s). Inspecting for PalmPay alerts...`);
-
         for (const uid of messages) {
           try {
             const messageData = await imapClient.fetchOne(uid, { source: true, envelope: true });
@@ -91,20 +93,22 @@ async function checkUnreadPalmpayEmails() {
             const envelope = messageData.envelope || {};
             const subject = envelope.subject || '';
             const fromAddr = envelope.from?.[0]?.address || '';
+            const messageId = envelope.messageId || `palmpay_${uid}_${envelope.date?.getTime()}`;
 
-            // Filter for PalmPay relevant emails
+            // 1. Skip if already processed in our database
+            const alreadyProcessed = await dbService.isEmailProcessed(messageId);
+            if (alreadyProcessed) continue;
+
+            // 2. Filter for PalmPay alerts
             const isPalmpay = 
               fromAddr.toLowerCase().includes('palmpay') || 
               subject.toLowerCase().includes('palmpay') || 
-              subject.toLowerCase().includes('credit') ||
-              subject.toLowerCase().includes('transaction');
+              subject.toLowerCase().includes('receive transfer') ||
+              subject.toLowerCase().includes('credit');
 
-            if (!isPalmpay) {
-              // Not a PalmPay alert, skip without marking seen
-              continue;
-            }
+            if (!isPalmpay) continue;
 
-            console.log(`[Email Listener] Parsing candidate email: "${subject}" from ${fromAddr}`);
+            console.log(`📬 [Email Listener] Found PalmPay alert email: "${subject}" from ${fromAddr}`);
 
             // Parse full email body (handles text & HTML)
             const parsedEmail = await simpleParser(messageData.source);
@@ -115,10 +119,8 @@ async function checkUnreadPalmpayEmails() {
 
             if (matchResult.matched) {
               console.log(`🎉 [Email Listener] Successfully auto-reconciled: ${matchResult.reference}!`);
-              // Mark email as read
+              await dbService.markEmailProcessed(messageId);
               await imapClient.messageFlagsAdd({ uid }, ['\\Seen']);
-            } else {
-              console.log(`[Email Listener] No matching pending donation reference found in email.`);
             }
 
           } catch (msgErr) {

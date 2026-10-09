@@ -146,10 +146,55 @@ async function runTests() {
       throw new Error('PalmPay HTML email auto-matching failed');
     }
 
+    // 7. Test Exact User Screenshot Scenario (Where remark has NO reference code, only sender name)
+    console.log('\n7️⃣ Testing Exact User Screenshot Email Format (Sender: MARIAM OMOWUNMI ADEPOJU, ₦27,800)...');
+    const mariamPledge = await request('POST', '/api/donations/pledge', {
+      sender_bank_name: 'Mariam Omowunmi Adepoju',
+      nickname: 'Mariam A',
+      amount: 27800,
+      remark: 'Tribute from Mariam',
+      final_words: 'Always remembered, never forgotten.',
+      preferred_channel: 'whatsapp',
+      whatsapp_number: '07021234949'
+    });
+
+    const mariamRef = mariamPledge.body.data.reference_code;
+    console.log(`   Pledged: ${mariamRef} by Mariam Omowunmi Adepoju (₦27,800)`);
+
+    // Exact text from user's uploaded screenshot
+    const userSampleEmail = `
+      Dear SOMTOCHUKWU CELESTINE OKONKWO,
+      You have successfully received a transfer of NGN 27,800.00. Your available balance is now: NGN 27,804.45
+      Transaction Details:
+      Sender: MARIAM OMOWUNMI ADEPOJU
+      OPay | 702****949
+      Received Amount: NGN 27,800.00
+      Date/Time: 10:51 AM, 09 Oct, 2026
+      Credit To: Balance
+      Transaction ID: 603c1y3oe000
+      Remark: Transfer from MARIAM OMOWUNMI ADEPOJU
+      Session ID: 100004261009095101173731089193
+      Best Regards!
+      PalmPay Team
+    `;
+
+    console.log(`   Simulating Inbound Email with EXACT screenshot text (Remark stripped of Ref)...`);
+    const sampleRes = await request('POST', '/api/webhook/bank-alert', {
+      message: userSampleEmail,
+      secret: config.webhookSecret
+    });
+
+    console.log(`   Tier 2 Match Result:`, sampleRes.body.result);
+    if (!sampleRes.body.result.matched || sampleRes.body.result.reference !== mariamRef) {
+      throw new Error('Failed to auto-match exact user screenshot email');
+    }
+    console.log(`   ✅ Successfully auto-matched ${sampleRes.body.result.reference} via Tier 2 (Amount + Sender Name)!`);
+
     console.log('\n======================================================');
     console.log('🎉 ALL INTEGRATION TESTS PASSED PERFECTLY!');
     console.log('• Single-channel delivery verified (No system overload)');
     console.log('• PalmPay HTML credit alert email auto-ingestion verified');
+    console.log('• Exact screenshot format matched without custom narration');
     console.log('======================================================');
 
   } catch (err) {

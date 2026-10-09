@@ -18,69 +18,116 @@ async function processBankAlert(rawPayload) {
 
   // 2. Extract potential amount: looks for currency or amount numbers
   let detectedAmount = null;
-  const amountMatch = text.match(/(?:NGN|₦|Amt|Amount|Credit:?|Received:?)\s*([0-9,]+(?:\.[0-9]{2})?)/i) 
+  const amountMatch = text.match(/(?:Received Amount:?|transfer of)\s*(?:NGN|₦)?\s*([0-9,]+(?:\.[0-9]{2})?)/i)
+    || text.match(/(?:NGN|₦|Amt|Amount|Credit:?|Received:?)\s*([0-9,]+(?:\.[0-9]{2})?)/i) 
     || text.match(/([0-9,]+(?:\.[0-9]{2})?)\s*(?:NGN|₦)/i);
 
   if (amountMatch) {
     detectedAmount = parseFloat(amountMatch[1].replace(/,/g, ''));
   }
 
-  console.log(`[AlertMatcher] Parsed Ref: ${matchedRef || 'None found'}, Amount: ${detectedAmount || 'None found'}`);
+  // 3. Extract sender name (e.g., "Sender: MARIAM OMOWUNMI ADEPOJU" from PalmPay email)
+  let detectedSender = null;
+  const senderMatch = text.match(/Sender:\s*([A-Za-z\s]+?)(?:OPay|PalmPay|Kuda|Access|GTBank|\d{3}\*{4}\d{3}|Received Amount|Date\/Time|$|\n|\r)/i)
+    || text.match(/from\s+([A-Za-z\s]+?)(?:to|\.|\n|\r|Balance)/i);
+  if (senderMatch) {
+    detectedSender = senderMatch[1].trim().replace(/\s+/g, ' ');
+  }
 
-  // Scenario 1: Reference code found directly in bank narration/description
+  // 4. Extract Session ID or Transaction ID
+  const sessionMatch = text.match(/Session ID:\s*([0-9]+)/i);
+  const detectedSessionId = sessionMatch ? sessionMatch[1].trim() : null;
+
+  console.log(`[AlertMatcher] Parsed -> Ref: ${matchedRef || 'None'}, Amount: ${detectedAmount || 'None'}, Sender: "${detectedSender || 'None'}", Session: ${detectedSessionId || 'None'}`);
+
+  // Tier 1: Reference code found directly in bank narration/description
   if (matchedRef) {
     const donation = await dbService.getDonationByReference(matchedRef);
     if (donation && donation.status === 'pending') {
-      const result = await dbService.verifyDonation(matchedRef, `Auto-matched via Bank Alert: ${text.substring(0, 150)}`);
+      const result = await dbService.verifyDonation(matchedRef, `Auto-matched via Ref Code in Alert: ${text.substring(0, 150)}`);
+      console.log(`✅ [AlertMatcher:Tier 1] Auto-verified donation ${matchedRef} for ${donation.sender_bank_name}!`);
       
-      console.log(`✅ [AlertMatcher] Auto-verified donation ${matchedRef} for ${donation.sender_bank_name}!`);
-      
-      // Dispatch all notifications immediately
       const bot = getBotInstance();
       dispatchAllConfirmations(result.record, bot);
 
-      return {
-        matched: true,
-        reference: matchedRef,
-        status: 'verified',
-        donation: result.record
-      };
+      return { matched: true, reference: matchedRef, status: 'verified', donation: result.record, tier: 1 };
     } else if (donation && donation.status === 'verified') {
-      return {
-        matched: true,
-        reference: matchedRef,
-        status: 'already_verified',
-        donation
-      };
+      return { matched: true, reference: matchedRef, status: 'already_verified', donation, tier: 1 };
     }
   }
 
-  // Scenario 2: Search by amount & pending status if no exact reference code
+  // Tier 2: Match by Amount + Sender Name (Handles cases where bank strips narration)
+  if (detectedAmount && detectedSender) {
+    const all = await dbService.getAllDonations(50);
+    const pendingWithSameAmount = all.filter(d => d.status === 'pending' && Math.abs(d.amount - detectedAmount) < 0.01);
+    
+    // Check if any pending donor's bank name matches the detected sender
+    const senderWords = detectedSender.toLowerCase().split(/\s+/).filter(w => w.length > 2);
+    const matchedByName = pendingWithSameAmount.find(d => {
+      const dbName = (d.sender_bank_name || '').toLowerCase();
+      // Match if full name matches or at least 2 key name components match
+      if (dbName.includes(detectedSender.toLowerCase()) || detectedSender.toLowerCase().includes(dbName)) return true;
+      const matchCount = senderWords.filter(w => dbName.includes(w)).length;
+      return matchCount >= 2;
+    });
+
+    if (matchedByName) {
+      const result = await dbService.verifyDonation(matchedByName.reference_code, `Auto-matched via Amount (₦${detectedAmount}) & Sender ("${detectedSender}")`);
+      console.log(`✅ [AlertMatcher:Tier 2] Auto-verified by Amount + Name: ${matchedByName.reference_code} (${matchedByName.sender_bank_name})!`);
+      
+      const bot = getBotInstance();
+      dispatchAllConfirmations(result.record, bot);
+
+      return { matched: true, reference: matchedByName.reference_code, status: 'verified', donation: result.record, tier: 2 };
+    }
+  }
+
+  // Tier 3: Match single candidate by amount
   if (detectedAmount) {
     const all = await dbService.getAllDonations(20);
     const candidates = all.filter(d => d.status === 'pending' && Math.abs(d.amount - detectedAmount) < 0.01);
     
     if (candidates.length === 1) {
       const candidate = candidates[0];
-      const result = await dbService.verifyDonation(candidate.reference_code, `Auto-matched via Amount (₦${detectedAmount}): ${text.substring(0, 150)}`);
+      const result = await dbService.verifyDonation(candidate.reference_code, `Auto-matched single candidate by Amount (₦${detectedAmount}): ${text.substring(0, 150)}`);
       
-      console.log(`✅ [AlertMatcher] Auto-matched single candidate by amount: ${candidate.reference_code}`);
+      console.log(`✅ [AlertMatcher:Tier 3] Auto-matched single candidate by amount: ${candidate.reference_code}`);
       const bot = getBotInstance();
       dispatchAllConfirmations(result.record, bot);
 
-      return {
-        matched: true,
-        reference: candidate.reference_code,
-        status: 'verified',
-        donation: result.record
+      return { matched: true, reference: candidate.reference_code, status: 'verified', donation: result.record, tier: 3 };
+    }
+  }
+
+  // Tier 4: Fallback Alert to Admin Telegram Bot if money arrived but couldn't auto-link with 100% confidence
+  if (detectedAmount) {
+    const bot = getBotInstance();
+    const config = require('../config');
+    if (bot && config.telegram.adminChatId) {
+      const all = await dbService.getAllDonations(5);
+      const pending = all.filter(d => d.status === 'pending');
+      const keyboard = {
+        inline_keyboard: pending.map(p => [
+          { text: `👉 Assign to ${p.nickname || p.sender_bank_name} (${p.reference_code})`, callback_data: `verify:${p.reference_code}` }
+        ])
       };
+
+      bot.sendMessage(
+        config.telegram.adminChatId,
+        `⚠️ *UNLINKED PALMPAY CREDIT ALERT RECEIVED*\n\n` +
+        `• *Amount:* ₦${Number(detectedAmount).toLocaleString()}\n` +
+        `• *Sender:* ${detectedSender || 'Unknown'}\n` +
+        `• *Session ID:* \`${detectedSessionId || 'N/A'}\`\n\n` +
+        `Could not auto-match with 100% confidence. Tap a pending donor below to verify:`,
+        { parse_mode: 'Markdown', reply_markup: keyboard.inline_keyboard.length > 0 ? keyboard : undefined }
+      ).catch(() => {});
     }
   }
 
   return {
     matched: false,
     reason: 'No unique pending donation found matching the alert parameters',
-    parsed: { matchedRef, detectedAmount }
+    parsed: { matchedRef, detectedAmount, detectedSender, detectedSessionId }
   };
 }
 
