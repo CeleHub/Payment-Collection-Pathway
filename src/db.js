@@ -177,6 +177,74 @@ const dbService = {
     });
   },
 
+  // Auto-creates a verified donation for unpledged direct bank transfers
+  createDirectVerifiedDonation: ({ sender_bank_name, amount, remark, rawAlert }) => {
+    return new Promise((resolve, reject) => {
+      const referenceCode = generateReferenceCode();
+      const cleanSender = (sender_bank_name || 'Anonymous Bank Donor').trim();
+      const cleanAmount = parseFloat(amount) || 0;
+      const cleanRemark = (remark || 'Direct Bank Transfer').trim();
+      const nickname = cleanSender;
+
+      const parts = cleanSender.split(/\s+/);
+      const firstName = parts[0] || cleanSender;
+      const lastName = parts.slice(1).join(' ') || '';
+
+      const sql = `
+        INSERT INTO donations (
+          reference_code, first_name, last_name, sender_bank_name, nickname, remark,
+          amount, final_words, preferred_channel, status, verified_at, raw_bank_alert
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, '', 'direct', 'verified', CURRENT_TIMESTAMP, ?)
+      `;
+
+      db.run(sql, [
+        referenceCode,
+        firstName,
+        lastName,
+        cleanSender,
+        nickname,
+        cleanRemark,
+        cleanAmount,
+        rawAlert || 'Direct bank transfer without prior pledge'
+      ], function(err) {
+        if (err) return reject(err);
+        dbService.getDonationByReference(referenceCode).then(resolve).catch(reject);
+      });
+    });
+  },
+
+  // Re-assigns a direct transfer to an existing pending pledge (e.g. if name was misspelled on form)
+  reassignDirectDonation: (directRef, targetPendingRef) => {
+    return new Promise(async (resolve, reject) => {
+      try {
+        const direct = await dbService.getDonationByReference(directRef);
+        const target = await dbService.getDonationByReference(targetPendingRef);
+        if (!direct || !target) {
+          return resolve({ success: false, reason: 'Record not found' });
+        }
+
+        const updateSql = `
+          UPDATE donations
+          SET status = 'verified',
+              verified_at = CURRENT_TIMESTAMP,
+              amount = ?,
+              sender_bank_name = ?,
+              raw_bank_alert = ?
+          WHERE reference_code = ?
+        `;
+        db.run(updateSql, [direct.amount, direct.sender_bank_name, direct.raw_bank_alert, targetPendingRef], function(err) {
+          if (err) return reject(err);
+          db.run(`DELETE FROM donations WHERE reference_code = ?`, [directRef], async () => {
+            const updatedTarget = await dbService.getDonationByReference(targetPendingRef);
+            resolve({ success: true, record: updatedTarget });
+          });
+        });
+      } catch (err) {
+        reject(err);
+      }
+    });
+  },
+
   rejectDonation: (idOrRef) => {
     return new Promise((resolve, reject) => {
       const isRef = typeof idOrRef === 'string' && idOrRef.startsWith('DON-');

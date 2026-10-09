@@ -272,6 +272,33 @@ function initTelegramBot() {
         } catch (err) {
           bot.answerCallbackQuery(id, { text: `Error: ${err.message}`, show_alert: true });
         }
+      } else if (action === 'reassign') {
+        const parts = data.split(':');
+        const directRef = parts[1];
+        const targetRef = parts[2];
+
+        try {
+          const result = await dbService.reassignDirectDonation(directRef, targetRef);
+          if (!result.success || !result.record) {
+            return bot.answerCallbackQuery(id, { text: 'Record not found for re-assignment!', show_alert: true });
+          }
+
+          dispatchAllConfirmations(result.record, bot);
+
+          await bot.editMessageText(
+            `${message.text}\n\n✅ *STATUS: RE-ASSIGNED TO ${result.record.nickname || result.record.sender_bank_name} (${targetRef})*\n` +
+            `WhatsApp confirmation link dispatched to donor's number.`,
+            {
+              chat_id: message.chat.id,
+              message_id: message.message_id,
+              parse_mode: 'Markdown'
+            }
+          );
+
+          bot.answerCallbackQuery(id, { text: `✅ Re-assigned to ${result.record.nickname || targetRef}!` });
+        } catch (err) {
+          bot.answerCallbackQuery(id, { text: `Error: ${err.message}`, show_alert: true });
+        }
       }
     });
 

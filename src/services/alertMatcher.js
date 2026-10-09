@@ -111,29 +111,60 @@ async function processBankAlert(rawPayload) {
     }
   }
 
-  // Tier 4: Fallback Alert to Admin Telegram Bot if money arrived but couldn't auto-link with 100% confidence
+  // Tier 4: Auto-Record Direct Transfer to Database & Live Dashboard
   if (detectedAmount) {
+    console.log(`⚡ [AlertMatcher:Tier 4] No matching pending pledge. Auto-creating direct verified donation for "${detectedSender || 'Bank Donor'}" (₦${detectedAmount})...`);
+
+    const directRecord = await dbService.createDirectVerifiedDonation({
+      sender_bank_name: detectedSender || 'Anonymous Bank Donor',
+      amount: detectedAmount,
+      remark: detectedSender ? `Transfer from ${detectedSender}` : 'Direct Bank Transfer',
+      rawAlert: `Auto-recorded Direct Transfer: ${text.substring(0, 150)}`
+    });
+
+    console.log(`✅ [AlertMatcher:Tier 4] Direct donation recorded! Ref: ${directRecord.reference_code}. Live on public dashboard.`);
+
     const bot = getBotInstance();
     const config = require('../config');
     if (bot && config.telegram.adminChatId) {
-      const all = await dbService.getAllDonations(5);
-      const pending = all.filter(d => d.status === 'pending');
-      const keyboard = {
-        inline_keyboard: pending.map(p => [
-          { text: `👉 Assign to ${p.nickname || p.sender_bank_name} (${p.reference_code})`, callback_data: `verify:${p.reference_code}` }
-        ])
-      };
+      const all = await dbService.getAllDonations(10);
+      const pending = all.filter(d => d.status === 'pending' && d.reference_code !== directRecord.reference_code);
+
+      let keyboard = undefined;
+      if (pending.length > 0) {
+        keyboard = {
+          inline_keyboard: pending.map(p => [
+            { text: `👉 Link to ${p.nickname || p.sender_bank_name} (${p.reference_code})`, callback_data: `reassign:${directRecord.reference_code}:${p.reference_code}` }
+          ])
+        };
+      }
+
+      const formattedAmount = `${config.bank.currencySymbol}${Number(detectedAmount).toLocaleString()}`;
+      const tributeUrl = `${config.baseUrl}/tribute/${directRecord.reference_code}`;
 
       bot.sendMessage(
         config.telegram.adminChatId,
-        `⚠️ *UNLINKED PALMPAY CREDIT ALERT RECEIVED*\n\n` +
-        `• *Amount:* ₦${Number(detectedAmount).toLocaleString()}\n` +
-        `• *Sender:* ${detectedSender || 'Unknown'}\n` +
-        `• *Session ID:* \`${detectedSessionId || 'N/A'}\`\n\n` +
-        `Could not auto-match with 100% confidence. Tap a pending donor below to verify:`,
-        { parse_mode: 'Markdown', reply_markup: keyboard.inline_keyboard.length > 0 ? keyboard : undefined }
+        `🎉 *DIRECT BANK TRANSFER RECORDED ON DASHBOARD!*\n\n` +
+        `• *Amount:* ${formattedAmount}\n` +
+        `• *Legal Bank Sender:* ${detectedSender || 'Bank Donor'}\n` +
+        `• *Session ID:* \`${detectedSessionId || 'N/A'}\`\n` +
+        `• *Public Reference:* \`${directRecord.reference_code}\`\n\n` +
+        `🔗 *Tribute Link for Donor:*\n${tributeUrl}\n\n` +
+        (pending.length > 0
+          ? `💡 _Already visible on public dashboard! If this transfer belongs to a pending donor with a misspelled name, tap below to re-link:_`
+          : `💡 _Published live to public dashboard! Share the tribute link above with the sender if they wish to add a nickname or message._`),
+        { parse_mode: 'Markdown', reply_markup: keyboard }
       ).catch(() => {});
     }
+
+    return {
+      matched: true,
+      reference: directRecord.reference_code,
+      status: 'verified',
+      donation: directRecord,
+      tier: 4,
+      isDirect: true
+    };
   }
 
   return {

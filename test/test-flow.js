@@ -188,6 +188,59 @@ async function runTests() {
     console.log(`   - Date Verified: ${publicRecord.verified_at}`);
     console.log(`   Total Raised on Board: ₦${publicAfter.body.stats.total_amount.toLocaleString()}`);
 
+    // 8. Test Direct Transfer (NO PRE-TRANSFER FORM FILLED)
+    console.log('\n8️⃣ Testing Direct Bank Transfer Without Pre-Transfer Form (Tier 4 Auto-Capture)...');
+    const directEmailAlert = `
+      Dear SOMTOCHUKWU CELESTINE OKONKWO,
+      You have successfully received a transfer of NGN 15,000.00. Your available balance is now: NGN 42,804.45
+      Transaction Details:
+      Sender: CHUKWUDI EMMANUEL OKAFOR
+      Kuda Bank | 803****112
+      Received Amount: NGN 15,000.00
+      Date/Time: 11:30 AM, 10 Oct, 2026
+      Credit To: Balance
+      Transaction ID: 789c1y4oe111
+      Remark: Transfer from CHUKWUDI EMMANUEL OKAFOR
+      Session ID: 990004261010113001173731089999
+      Best Regards!
+      PalmPay Team
+    `;
+
+    const directAlertRes = await request('POST', '/api/webhook/bank-alert', {
+      message: directEmailAlert,
+      secret: config.webhookSecret
+    });
+
+    console.log(`   Direct Alert Result:`, directAlertRes.body.result);
+    if (!directAlertRes.body.result.matched || !directAlertRes.body.result.isDirect) {
+      throw new Error('Failed to auto-record direct bank transfer');
+    }
+
+    const directRef = directAlertRes.body.result.reference;
+    console.log(`   ✅ Auto-Recorded Direct Transfer! Reference: ${directRef}`);
+
+    // Check that Chukwudi is immediately visible on the public dashboard
+    const publicAfterDirect = await request('GET', '/api/donations/public');
+    const chukwudiRecord = publicAfterDirect.body.donations.find(d => d.reference_code === directRef);
+    if (!chukwudiRecord) throw new Error('Direct transfer is missing from public dashboard');
+
+    console.log('   Public Dashboard Entry for Direct Transfer:');
+    console.log(`   - Bank Name: ${chukwudiRecord.sender_bank_name}`);
+    console.log(`   - Amount: ₦${Number(chukwudiRecord.amount).toLocaleString()}`);
+    console.log(`   - Total Raised Now: ₦${publicAfterDirect.body.stats.total_amount.toLocaleString()}`);
+
+    // Test that Chukwudi can visit his tribute magic link and add his final words
+    console.log(`\n9️⃣ Testing Donor Personalization via Magic Link for Direct Transfer (/tribute/${directRef})...`);
+    const chukwudiUpdateRes = await request('PUT', `/api/donations/tribute/${directRef}`, {
+      nickname: 'Chuks O',
+      remark: 'Direct Kuda transfer',
+      final_words: 'Adieu, great leader. You will be sorely missed.'
+    });
+
+    console.log(`   Status: ${chukwudiUpdateRes.status}`);
+    if (chukwudiUpdateRes.status !== 200) throw new Error('Failed to personalize direct tribute');
+    console.log(`   ✅ Direct donor personalized their tribute successfully! Nickname: "${chukwudiUpdateRes.body.donation.nickname}"`);
+
     console.log('\n======================================================');
     console.log('🎉 ALL INTEGRATION TESTS PASSED WITH 100% SUCCESS!');
     console.log('• Minimal 3-field form works seamlessly');
@@ -195,6 +248,7 @@ async function runTests() {
     console.log('• WhatsApp magic link flow verified');
     console.log('• Immutability of Bank Name, Amount, and Date confirmed');
     console.log('• Mutable tribute editing (nickname, remark, final words) confirmed');
+    console.log('• Direct transfers without pre-transfer form auto-captured & published');
     console.log('• Live public dashboard reflects all changes in real time');
     console.log('======================================================');
 
