@@ -155,6 +155,27 @@ const dbService = {
     });
   },
 
+  // Merges repeat/subsequent bank transfers into an existing verified record (prevents duplicate rows)
+  mergeAdditionalTransfer: (existingRef, { additionalAmount, senderBankName, rawAlert }) => {
+    return new Promise((resolve, reject) => {
+      const amount = parseFloat(additionalAmount) || 0;
+      const sql = `
+        UPDATE donations
+        SET amount = amount + ?,
+            sender_bank_name = COALESCE(?, sender_bank_name),
+            verified_at = CURRENT_TIMESTAMP,
+            raw_bank_alert = COALESCE(?, raw_bank_alert)
+        WHERE reference_code = ? COLLATE NOCASE
+      `;
+      db.run(sql, [amount, senderBankName, rawAlert, existingRef], function (err) {
+        if (err) return reject(err);
+        dbService.getDonationByReference(existingRef).then(row => {
+          resolve({ merged: true, record: row, additionalAmount: amount });
+        }).catch(reject);
+      });
+    });
+  },
+
   // Updates mutable donor fields while keeping bank name, amount & date IMMUTABLE
   updateTributeDetails: (refCode, { nickname, remark, final_words }) => {
     return new Promise((resolve, reject) => {

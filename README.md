@@ -154,11 +154,37 @@ The test suite validates:
 - Strict immutability of Bank Name, Amount, and Date.
 - Personalization of Nickname, Remark, and Final Words.
 - Immediate publishing on the live public dashboard.
+- Automatic capture of direct transfers without forms.
+- Automatic merging of repeat/duplicate transfers into a single dashboard row.
+
+---
+
+## ☁️ Deploying to Render.com (Recommended & Free)
+
+Render runs a persistent Node.js web service that keeps your SQLite database, WhatsApp QR bridge, and PalmPay email listener running 24/7.
+
+1. **Push your code to GitHub** (private or public repository).
+2. Go to **[dashboard.render.com](https://dashboard.render.com)** and click **New + ➔ Web Service**.
+3. Select your repository.
+4. Configure settings:
+   - **Name:** `tribute-collection` (or your preferred name)
+   - **Environment:** `Node`
+   - **Build Command:** `npm install`
+   - **Start Command:** `npm start`
+   - **Plan:** Free
+5. In **Environment Variables**, add the keys from your `.env`:
+   - `HONOREE_NAME`
+   - `BANK_NAME`, `ACCOUNT_NUMBER`, `ACCOUNT_NAME`
+   - `WHATSAPP_PROVIDER=baileys`
+   - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_CHAT_ID`
+   - `IMAP_ENABLED`, `IMAP_USER`, `IMAP_PASS`
+   - `BASE_URL`: Set to your live Render URL (e.g. `https://tribute-collection.onrender.com`)
+6. Click **Deploy Web Service**!
+7. When deployed, view your **Render Logs** to scan your WhatsApp QR code once, and your automated system is live worldwide.
 
 ---
 
 ## 🌐 Public URLs
-
 - **Donor Form:** `http://localhost:5050/donate`
 - **Tribute Magic Link:** `http://localhost:5050/tribute/:ref`
 - **Live Public Dashboard:** `http://localhost:5050/dashboard`

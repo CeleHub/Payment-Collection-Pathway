@@ -241,6 +241,52 @@ async function runTests() {
     if (chukwudiUpdateRes.status !== 200) throw new Error('Failed to personalize direct tribute');
     console.log(`   ✅ Direct donor personalized their tribute successfully! Nickname: "${chukwudiUpdateRes.body.donation.nickname}"`);
 
+    // 🔟 Test Repeat / Multiple Transfers from Same Donor (Merging & No Duplicate Rows)
+    console.log('\n🔟 Testing Duplicate/Multiple Transfer Merging (Mariam transfers a 2nd time)...');
+    const mariamSecondTransferAlert = `
+      Dear SOMTOCHUKWU CELESTINE OKONKWO,
+      You have successfully received a transfer of NGN 12,200.00. Your available balance is now: NGN 55,004.45
+      Transaction Details:
+      Sender: MARIAM OMOWUNMI ADEPOJU
+      OPay | 702****949
+      Received Amount: NGN 12,200.00
+      Date/Time: 01:15 PM, 10 Oct, 2026
+      Credit To: Balance
+      Transaction ID: 904b2z5pe222
+      Remark: Additional support from Mariam
+      Session ID: 880004261010131501173731087777
+      Best Regards!
+      PalmPay Team
+    `;
+
+    const repeatAlertRes = await request('POST', '/api/webhook/bank-alert', {
+      message: mariamSecondTransferAlert,
+      secret: config.webhookSecret
+    });
+
+    console.log(`   Repeat Transfer Result:`, repeatAlertRes.body.result);
+    if (!repeatAlertRes.body.result.matched || !repeatAlertRes.body.result.merged) {
+      throw new Error('Failed to merge repeat transfer');
+    }
+
+    // Verify Public Dashboard has ONLY ONE row for Mariam, with total ₦40,000 (27,800 + 12,200)
+    const publicAfterRepeat = await request('GET', '/api/donations/public');
+    const mariamRows = publicAfterRepeat.body.donations.filter(d => 
+      d.sender_bank_name === 'MARIAM OMOWUNMI ADEPOJU'
+    );
+
+    console.log(`   Count of Mariam rows on dashboard: ${mariamRows.length} (Must be exactly 1)`);
+    if (mariamRows.length !== 1) {
+      throw new Error(`Expected exactly 1 row for Mariam, found ${mariamRows.length}`);
+    }
+
+    const mergedMariam = mariamRows[0];
+    console.log(`   Merged Row Total Amount: ₦${Number(mergedMariam.amount).toLocaleString()} (Expected: ₦40,000)`);
+    if (mergedMariam.amount !== 40000) {
+      throw new Error(`Expected amount 40000, got ${mergedMariam.amount}`);
+    }
+    console.log('   ✅ REPEAT TRANSFERS MERGED ACCURATELY WITH ZERO DUPLICATE ROWS!');
+
     console.log('\n======================================================');
     console.log('🎉 ALL INTEGRATION TESTS PASSED WITH 100% SUCCESS!');
     console.log('• Minimal 3-field form works seamlessly');
@@ -248,6 +294,10 @@ async function runTests() {
     console.log('• WhatsApp magic link flow verified');
     console.log('• Immutability of Bank Name, Amount, and Date confirmed');
     console.log('• Mutable tribute editing (nickname, remark, final words) confirmed');
+    console.log('• Direct transfers without pre-transfer form auto-captured & published');
+    console.log('• Duplicate/repeat transfers merged into single dashboard row');
+    console.log('• Live public dashboard reflects all changes in real time');
+    console.log('======================================================');
     console.log('• Direct transfers without pre-transfer form auto-captured & published');
     console.log('• Live public dashboard reflects all changes in real time');
     console.log('======================================================');

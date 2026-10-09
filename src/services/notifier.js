@@ -5,7 +5,7 @@ const config = require('../config');
  * WhatsApp Confirmation Service
  * Sends the personalized tribute magic link (/tribute/:ref) to the donor's WhatsApp number.
  */
-async function sendWhatsAppConfirmation(donor) {
+async function sendWhatsAppConfirmation(donor, options = {}) {
   let phone = donor.whatsapp_number;
   if (!phone) {
     console.log(`[Notifier:WhatsApp] Skipped: Donor ${donor.reference_code} provided no phone number.`);
@@ -21,7 +21,33 @@ async function sendWhatsAppConfirmation(donor) {
 
   const formattedAmount = `${config.bank.currencySymbol}${Number(donor.amount).toLocaleString()}`;
   const tributeUrl = `${config.baseUrl}/tribute/${donor.reference_code}`;
-  const messageBody = 
+
+  let messageBody = '';
+  if (options.isAdditional) {
+    const additionalFormatted = options.additionalAmount 
+      ? `${config.bank.currencySymbol}${Number(options.additionalAmount).toLocaleString()}`
+      : 'funds';
+
+    messageBody = 
+`✅ *ADDITIONAL PAYMENT RECEIVED & MERGED*
+
+Dear *${donor.first_name || donor.nickname || donor.sender_bank_name}*,
+
+Thank you so much! We have received your additional transfer of *${additionalFormatted}*.
+
+Your total confirmed contribution for *${config.honoreeName}* is now *${formattedAmount}*!
+
+Your record on the live public tribute board has been updated.
+
+🔗 *Tap the link below to review or update your tribute:*
+${tributeUrl}
+
+You can also view the live public tribute board:
+${config.baseUrl}/dashboard
+
+Thank you for your extraordinary kindness! ❤️`;
+  } else {
+    messageBody = 
 `✅ *PAYMENT CONFIRMED*
 
 Dear *${donor.first_name || donor.nickname || donor.sender_bank_name}*,
@@ -35,6 +61,7 @@ You can also view the live public tribute board:
 ${config.baseUrl}/dashboard
 
 Thank you for your love and support! ❤️`;
+  }
 
   // 1. Baileys Local QR Bridge (Method 2)
   if (config.whatsapp.provider === 'baileys') {
@@ -82,8 +109,8 @@ Thank you for your love and support! ❤️`;
   return { success: true, simulated: true, directUrl: waDirectUrl };
 }
 
-async function dispatchDonorConfirmation(donor) {
-  return await sendWhatsAppConfirmation(donor);
+async function dispatchDonorConfirmation(donor, options = {}) {
+  return await sendWhatsAppConfirmation(donor, options);
 }
 
 module.exports = {

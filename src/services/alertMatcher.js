@@ -56,11 +56,35 @@ async function processBankAlert(rawPayload) {
 
       return { matched: true, reference: matchedRef, status: 'verified', donation: result.record, tier: 1 };
     } else if (donation && donation.status === 'verified') {
-      return { matched: true, reference: matchedRef, status: 'already_verified', donation, tier: 1 };
+      // Repeat transfer using the exact reference code -> MERGE!
+      console.log(`🔄 [AlertMatcher:Tier 1] Repeat transfer detected for ${matchedRef}! Merging additional ₦${detectedAmount}...`);
+      const mergedResult = await dbService.mergeAdditionalTransfer(matchedRef, {
+        additionalAmount: detectedAmount,
+        senderBankName: detectedSender,
+        rawAlert: `Repeat transfer merged: ${text.substring(0, 150)}`
+      });
+
+      dispatchAllConfirmations(mergedResult.record, { isAdditional: true, additionalAmount: detectedAmount });
+
+      const bot = getBotInstance();
+      const config = require('../config');
+      if (bot && config.telegram.adminChatId) {
+        bot.sendMessage(
+          config.telegram.adminChatId,
+          `🔄 *REPEAT TRANSFER MERGED (Same Ref Code)*\n\n` +
+          `• *Donor:* ${mergedResult.record.nickname || mergedResult.record.sender_bank_name} (${matchedRef})\n` +
+          `• *Additional Received:* ₦${Number(detectedAmount).toLocaleString()}\n` +
+          `• *New Total Donation:* ₦${Number(mergedResult.record.amount).toLocaleString()}\n\n` +
+          `✅ Single row on public dashboard updated automatically.`,
+          { parse_mode: 'Markdown' }
+        ).catch(() => {});
+      }
+
+      return { matched: true, reference: matchedRef, status: 'verified', merged: true, donation: mergedResult.record, tier: 1 };
     }
   }
 
-  // Tier 2: Match by Sender Name (First Name + Last Name)
+  // Tier 2: Match by Sender Name (First Name + Last Name) for Pending Pledges
   if (detectedSender) {
     const all = await dbService.getAllDonations(50);
     const pendingDonations = all.filter(d => d.status === 'pending');
@@ -91,6 +115,47 @@ async function processBankAlert(rawPayload) {
       dispatchAllConfirmations(result.record, bot);
 
       return { matched: true, reference: matchedByName.reference_code, status: 'verified', donation: result.record, tier: 2 };
+    }
+
+    // Tier 2b: Match repeat transfer from an ALREADY VERIFIED donor by Sender Name -> MERGE!
+    const verifiedDonations = all.filter(d => d.status === 'verified');
+    const matchedVerified = verifiedDonations.find(d => {
+      const dbName = (d.sender_bank_name || `${d.first_name || ''} ${d.last_name || ''}`).toLowerCase();
+      const fn = (d.first_name || '').toLowerCase();
+      const ln = (d.last_name || '').toLowerCase();
+
+      if (fn && ln && senderWords.includes(fn) && senderWords.includes(ln)) return true;
+      if (dbName && (dbName.includes(detectedSender.toLowerCase()) || detectedSender.toLowerCase().includes(dbName))) return true;
+
+      const matchCount = senderWords.filter(w => dbName.includes(w)).length;
+      return matchCount >= 2;
+    });
+
+    if (matchedVerified) {
+      console.log(`🔄 [AlertMatcher:Tier 2b] Existing verified donor "${matchedVerified.sender_bank_name}" transferred again! Merging additional ₦${detectedAmount}...`);
+      const mergedResult = await dbService.mergeAdditionalTransfer(matchedVerified.reference_code, {
+        additionalAmount: detectedAmount,
+        senderBankName: detectedSender,
+        rawAlert: `Additional transfer merged: ${text.substring(0, 150)}`
+      });
+
+      dispatchAllConfirmations(mergedResult.record, { isAdditional: true, additionalAmount: detectedAmount });
+
+      const bot = getBotInstance();
+      const config = require('../config');
+      if (bot && config.telegram.adminChatId) {
+        bot.sendMessage(
+          config.telegram.adminChatId,
+          `🔄 *REPEAT TRANSFER MERGED (Matched by Name)*\n\n` +
+          `• *Donor:* ${mergedResult.record.nickname || mergedResult.record.sender_bank_name} (${mergedResult.record.reference_code})\n` +
+          `• *Additional Received:* ₦${Number(detectedAmount).toLocaleString()}\n` +
+          `• *New Total Donation:* ₦${Number(mergedResult.record.amount).toLocaleString()}\n\n` +
+          `✅ Single row on public dashboard updated (no duplicates).`,
+          { parse_mode: 'Markdown' }
+        ).catch(() => {});
+      }
+
+      return { matched: true, reference: matchedVerified.reference_code, status: 'verified', merged: true, donation: mergedResult.record, tier: 2 };
     }
   }
 
