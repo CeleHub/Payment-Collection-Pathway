@@ -44,7 +44,11 @@ async function processBankAlert(rawPayload) {
   if (matchedRef) {
     const donation = await dbService.getDonationByReference(matchedRef);
     if (donation && donation.status === 'pending') {
-      const result = await dbService.verifyDonation(matchedRef, `Auto-matched via Ref Code in Alert: ${text.substring(0, 150)}`);
+      const result = await dbService.verifyDonation(matchedRef, {
+        amount: detectedAmount,
+        sender_bank_name: detectedSender,
+        rawAlert: `Auto-matched via Ref Code in Alert: ${text.substring(0, 150)}`
+      });
       console.log(`✅ [AlertMatcher:Tier 1] Auto-verified donation ${matchedRef} for ${donation.sender_bank_name}!`);
       
       const bot = getBotInstance();
@@ -56,24 +60,32 @@ async function processBankAlert(rawPayload) {
     }
   }
 
-  // Tier 2: Match by Amount + Sender Name (Handles cases where bank strips narration)
-  if (detectedAmount && detectedSender) {
+  // Tier 2: Match by Sender Name (First Name + Last Name)
+  if (detectedSender) {
     const all = await dbService.getAllDonations(50);
-    const pendingWithSameAmount = all.filter(d => d.status === 'pending' && Math.abs(d.amount - detectedAmount) < 0.01);
-    
-    // Check if any pending donor's bank name matches the detected sender
-    const senderWords = detectedSender.toLowerCase().split(/\s+/).filter(w => w.length > 2);
-    const matchedByName = pendingWithSameAmount.find(d => {
-      const dbName = (d.sender_bank_name || '').toLowerCase();
-      // Match if full name matches or at least 2 key name components match
-      if (dbName.includes(detectedSender.toLowerCase()) || detectedSender.toLowerCase().includes(dbName)) return true;
+    const pendingDonations = all.filter(d => d.status === 'pending');
+    const senderWords = detectedSender.toLowerCase().split(/\s+/).filter(w => w.length >= 2);
+
+    const matchedByName = pendingDonations.find(d => {
+      const dbName = (d.sender_bank_name || `${d.first_name || ''} ${d.last_name || ''}`).toLowerCase();
+      const fn = (d.first_name || '').toLowerCase();
+      const ln = (d.last_name || '').toLowerCase();
+
+      // Check if both first and last name match words in the bank sender name
+      if (fn && ln && senderWords.includes(fn) && senderWords.includes(ln)) return true;
+      if (dbName && (dbName.includes(detectedSender.toLowerCase()) || detectedSender.toLowerCase().includes(dbName))) return true;
+
       const matchCount = senderWords.filter(w => dbName.includes(w)).length;
       return matchCount >= 2;
     });
 
     if (matchedByName) {
-      const result = await dbService.verifyDonation(matchedByName.reference_code, `Auto-matched via Amount (₦${detectedAmount}) & Sender ("${detectedSender}")`);
-      console.log(`✅ [AlertMatcher:Tier 2] Auto-verified by Amount + Name: ${matchedByName.reference_code} (${matchedByName.sender_bank_name})!`);
+      const result = await dbService.verifyDonation(matchedByName.reference_code, {
+        amount: detectedAmount,
+        sender_bank_name: detectedSender,
+        rawAlert: `Auto-matched via Name ("${detectedSender}") & Amount (₦${detectedAmount})`
+      });
+      console.log(`✅ [AlertMatcher:Tier 2] Auto-verified by Name: ${matchedByName.reference_code} (${result.record.sender_bank_name}) with Amount ₦${detectedAmount}!`);
       
       const bot = getBotInstance();
       dispatchAllConfirmations(result.record, bot);

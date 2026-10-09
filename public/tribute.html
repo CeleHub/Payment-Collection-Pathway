@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Personalize Your Tribute</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+</head>
+<body>
+
+  <div class="container">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="badge-tag">
+        <span>🕊️</span>
+        <span id="honoreeTag">Honoring a Special Life</span>
+      </div>
+      <h1 class="app-title" id="pageTitle">Personalize Your Tribute</h1>
+      <p class="app-subtitle" id="pageSubtitle">
+        Your transfer has been verified! You can customize your public nickname, remarks, and heartfelt final words below.
+      </p>
+    </header>
+
+    <!-- Main Card -->
+    <div class="card" id="mainCard">
+
+      <!-- Success Notification Banner -->
+      <div id="successNotice" class="toast-success" style="display: none;">
+        <span>🎉</span>
+        <div>
+          <strong>Tribute Updated & Published!</strong>
+          <div style="font-weight: 400; font-size: 13.5px; margin-top: 2px;">
+            Your changes are live on the public tribute board.
+          </div>
+        </div>
+      </div>
+
+      <!-- Immutable Bank Record Box -->
+      <div class="immutable-card">
+        <div class="immutable-header">
+          <h3>
+            <span>🏦</span>
+            <span>Bank Verification Record</span>
+          </h3>
+          <span class="lock-badge">🔒 Strictly Immutable</span>
+        </div>
+
+        <div class="immutable-grid">
+          <div class="immutable-item">
+            <div class="immutable-label">
+              <span>👤</span> Legal Bank Sender Name
+            </div>
+            <div class="immutable-val" id="dispSenderName">Loading...</div>
+          </div>
+
+          <div class="immutable-item">
+            <div class="immutable-label">
+              <span>💰</span> Verified Amount
+            </div>
+            <div class="immutable-val" id="dispAmount" style="color: var(--success);">₦0.00</div>
+          </div>
+
+          <div class="immutable-item">
+            <div class="immutable-label">
+              <span>📅</span> Verification Date & Time
+            </div>
+            <div class="immutable-val" id="dispDate">Loading...</div>
+          </div>
+
+          <div class="immutable-item">
+            <div class="immutable-label">
+              <span>🔖</span> Reference Code
+            </div>
+            <div class="immutable-val" id="dispRef" style="color: var(--primary);">DON-XXXX</div>
+          </div>
+        </div>
+
+        <div class="immutable-note">
+          🔒 <span>These bank details were extracted directly from the PalmPay credit alert and are permanently locked to preserve data integrity.</span>
+        </div>
+      </div>
+
+      <!-- Mutable Tribute Form -->
+      <form id="tributeForm">
+        <h2 style="font-size: 18px; font-weight: 700; margin-bottom: 16px; color: #1e293b;">
+          ✍️ Edit Your Tribute & Display Details
+        </h2>
+
+        <div class="form-grid">
+          <!-- Common Name / Nickname -->
+          <div class="form-group full-width">
+            <label for="nickname">
+              Common Name / Nickname <span style="color:#d83b01;">*</span>
+              <span class="label-desc">(How your name appears on the public board, e.g. "Mariam A" or "Sister Mimi")</span>
+            </label>
+            <input type="text" id="nickname" name="nickname" placeholder="e.g., Mariam / Big Sis" required>
+          </div>
+
+          <!-- Remark / Description -->
+          <div class="form-group full-width">
+            <label for="remark">
+              Transfer Remark / Note
+              <span class="label-desc">(A short tag, group affiliation, or note, e.g. "Class of 2012 Alum")</span>
+            </label>
+            <input type="text" id="remark" name="remark" placeholder="e.g., From the 2012 Alumni set">
+          </div>
+
+          <!-- Final Words to Honoree -->
+          <div class="form-group full-width">
+            <label for="final_words" id="finalWordsLabel">
+              Final Words to Honoree
+              <span class="label-desc">(Your personal condolence, heartfelt memories, or message)</span>
+            </label>
+            <textarea id="final_words" name="final_words" rows="4" placeholder="Share your heartfelt message, memories, or final words..."></textarea>
+          </div>
+        </div>
+
+        <div style="margin-top: 24px; display: flex; flex-direction: column; gap: 12px;">
+          <button type="submit" class="btn btn-primary" id="saveBtn">
+            <span>💾 Save & Update My Tribute</span>
+          </button>
+          
+          <a href="/dashboard" class="btn btn-secondary" style="text-align: center;">
+            <span>View Public Tribute Board ➔</span>
+          </a>
+        </div>
+      </form>
+
+    </div>
+
+    <!-- Error State Container -->
+    <div class="card" id="errorCard" style="display: none; text-align: center; padding: 48px 24px;">
+      <div style="font-size: 40px; margin-bottom: 12px;">⚠️</div>
+      <h2 style="font-size: 20px; font-weight: 700; margin-bottom: 8px;">Tribute Link Not Found</h2>
+      <p style="color: var(--text-secondary); max-width: 450px; margin: 0 auto 24px;">
+        We could not locate this donation reference. Please ensure you clicked the exact link sent to your WhatsApp number.
+      </p>
+      <a href="/dashboard" class="btn btn-primary">Go to Public Dashboard</a>
+    </div>
+
+    <!-- Navigation link to live dashboard -->
+    <div class="nav-links">
+      <a href="/dashboard">📊 View Live Public Dashboard & Tributes ➔</a>
+    </div>
+  </div>
+
+  <script src="/js/tribute.js"></script>
+</body>
+</html>
+

@@ -1,0 +1,139 @@
+let currentRef = null;
+let currentCurrency = '₦';
+let currentHonoree = 'Our Honoree';
+
+// Extract Reference Code from URL Path or Query String
+function getReferenceFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('ref')) return params.get('ref').toUpperCase();
+
+  const parts = window.location.pathname.split('/').filter(Boolean);
+  const last = parts[parts.length - 1];
+  if (last && last.toUpperCase().startsWith('DON-')) {
+    return last.toUpperCase();
+  }
+  return last || null;
+}
+
+// Load Tribute Details from Backend
+async function loadTributeDetails() {
+  currentRef = getReferenceFromUrl();
+
+  if (!currentRef) {
+    showError();
+    return;
+  }
+
+  try {
+    const res = await fetch(`/api/donations/tribute/${currentRef}`);
+    const data = await res.json();
+
+    if (!res.ok || !data.success || !data.donation) {
+      showError();
+      return;
+    }
+
+    const donation = data.donation;
+    currentCurrency = data.currencySymbol || '₦';
+    currentHonoree = data.honoreeName || 'Our Honoree';
+
+    // Update Header
+    document.getElementById('honoreeTag').textContent = `Tribute for ${currentHonoree}`;
+    document.getElementById('finalWordsLabel').innerHTML = `
+      Final Words to ${currentHonoree}
+      <span class="label-desc">(Your personal condolence, heartfelt memories, or message)</span>
+    `;
+    document.title = `Personalize Tribute for ${currentHonoree} - ${donation.reference_code}`;
+
+    // Populate Locked Immutable Bank Records
+    document.getElementById('dispSenderName').textContent = donation.sender_bank_name || 'Bank Donor';
+    document.getElementById('dispAmount').textContent = `${currentCurrency}${Number(donation.amount || 0).toLocaleString()}`;
+    document.getElementById('dispRef').textContent = donation.reference_code;
+
+    if (donation.verified_at) {
+      const dateObj = new Date(donation.verified_at);
+      document.getElementById('dispDate').textContent = dateObj.toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    } else {
+      document.getElementById('dispDate').innerHTML = `<span style="color: #797673;">Pending Transfer</span>`;
+    }
+
+    // Populate Editable Inputs
+    document.getElementById('nickname').value = donation.nickname || '';
+    document.getElementById('remark').value = donation.remark || '';
+    document.getElementById('final_words').value = donation.final_words || '';
+
+  } catch (err) {
+    console.error('Error fetching tribute data:', err);
+    showError();
+  }
+}
+
+function showError() {
+  document.getElementById('mainCard').style.display = 'none';
+  document.getElementById('errorCard').style.display = 'block';
+}
+
+// Handle Form Update (PUT)
+const form = document.getElementById('tributeForm');
+if (form) {
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+
+    const saveBtn = document.getElementById('saveBtn');
+    const originalText = saveBtn.innerHTML;
+    saveBtn.disabled = true;
+    saveBtn.innerHTML = `<span>Saving changes...</span>`;
+
+    const payload = {
+      nickname: document.getElementById('nickname').value.trim(),
+      remark: document.getElementById('remark').value.trim(),
+      final_words: document.getElementById('final_words').value.trim()
+    };
+
+    try {
+      const response = await fetch(`/api/donations/tribute/${currentRef}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        alert(`Error: ${result.error || 'Failed to update tribute.'}`);
+        saveBtn.disabled = false;
+        saveBtn.innerHTML = originalText;
+        return;
+      }
+
+      // Display Success Banner
+      const successNotice = document.getElementById('successNotice');
+      if (successNotice) {
+        successNotice.style.display = 'flex';
+        successNotice.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+
+      saveBtn.disabled = false;
+      saveBtn.innerHTML = `<span>✅ Changes Saved</span>`;
+      setTimeout(() => {
+        saveBtn.innerHTML = originalText;
+      }, 3000);
+
+    } catch (err) {
+      console.error('Save error:', err);
+      alert('An error occurred while saving your tribute.');
+      saveBtn.disabled = false;
+      saveBtn.innerHTML = originalText;
+    }
+  });
+}
+
+// Initial Load
+loadTributeDetails();
+

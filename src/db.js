@@ -16,10 +16,12 @@ db.serialize(() => {
     CREATE TABLE IF NOT EXISTS donations (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       reference_code TEXT UNIQUE NOT NULL,
+      first_name TEXT,
+      last_name TEXT,
       sender_bank_name TEXT NOT NULL,
       nickname TEXT NOT NULL,
       remark TEXT,
-      amount REAL NOT NULL,
+      amount REAL DEFAULT 0,
       final_words TEXT,
       preferred_channel TEXT DEFAULT 'whatsapp',
       email TEXT,
@@ -40,10 +42,10 @@ db.serialize(() => {
     )
   `);
 
-  // Migrate existing databases if column missing
-  db.run(`ALTER TABLE donations ADD COLUMN preferred_channel TEXT DEFAULT 'whatsapp'`, (err) => {
-    // Ignore error if column already exists
-  });
+  // Migrate existing databases if columns missing
+  db.run(`ALTER TABLE donations ADD COLUMN preferred_channel TEXT DEFAULT 'whatsapp'`, () => {});
+  db.run(`ALTER TABLE donations ADD COLUMN first_name TEXT`, () => {});
+  db.run(`ALTER TABLE donations ADD COLUMN last_name TEXT`, () => {});
 
   // Indexes for fast lookup
   db.run(`CREATE INDEX IF NOT EXISTS idx_donations_ref ON donations(reference_code)`);
@@ -66,16 +68,23 @@ const dbService = {
     return new Promise((resolve, reject) => {
       const referenceCode = generateReferenceCode();
       const preferredChannel = data.preferred_channel || 'whatsapp';
+      const firstName = data.first_name ? data.first_name.trim() : '';
+      const lastName = data.last_name ? data.last_name.trim() : '';
+      const fullName = (data.sender_bank_name || `${firstName} ${lastName}`).trim();
+      const nickname = (data.nickname || firstName || fullName).trim();
+
       const sql = `
         INSERT INTO donations (
-          reference_code, sender_bank_name, nickname, remark,
+          reference_code, first_name, last_name, sender_bank_name, nickname, remark,
           amount, final_words, preferred_channel, email, whatsapp_number, telegram_id, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
       `;
       const params = [
         referenceCode,
-        data.sender_bank_name ? data.sender_bank_name.trim() : '',
-        data.nickname ? data.nickname.trim() : '',
+        firstName,
+        lastName,
+        fullName,
+        nickname,
         data.remark ? data.remark.trim() : '',
         parseFloat(data.amount) || 0,
         data.final_words ? data.final_words.trim() : '',
@@ -90,7 +99,9 @@ const dbService = {
         resolve({
           id: this.lastID,
           reference_code: referenceCode,
-          ...data
+          ...data,
+          sender_bank_name: fullName,
+          nickname
         });
       });
     });
@@ -116,33 +127,52 @@ const dbService = {
     });
   },
 
-  verifyDonation: (idOrRef, rawAlert = null) => {
+  verifyDonation: (idOrRef, options = {}) => {
     return new Promise((resolve, reject) => {
       const isRef = typeof idOrRef === 'string' && idOrRef.startsWith('DON-');
       const condition = isRef ? 'reference_code = ?' : 'id = ?';
+      const rawAlert = typeof options === 'string' ? options : options.rawAlert;
+      const amount = options.amount ? parseFloat(options.amount) : 0;
+      const senderBankName = options.sender_bank_name || null;
+
       const sql = `
         UPDATE donations 
         SET status = 'verified', 
             verified_at = CURRENT_TIMESTAMP,
+            amount = CASE WHEN ? > 0 THEN ? ELSE amount END,
+            sender_bank_name = COALESCE(?, sender_bank_name),
             raw_bank_alert = COALESCE(?, raw_bank_alert)
         WHERE ${condition} AND status != 'verified'
       `;
-      db.run(sql, [rawAlert, idOrRef], function (err) {
+      db.run(sql, [amount, amount, senderBankName, rawAlert, idOrRef], function (err) {
         if (err) return reject(err);
-        if (this.changes === 0) {
-          // Fetch existing to see if already verified or not found
-          const fetchSql = `SELECT * FROM donations WHERE ${condition}`;
-          db.get(fetchSql, [idOrRef], (fetchErr, row) => {
-            if (fetchErr) return reject(fetchErr);
-            return resolve({ updated: false, record: row });
-          });
-        } else {
-          const fetchSql = `SELECT * FROM donations WHERE ${condition}`;
-          db.get(fetchSql, [idOrRef], (fetchErr, row) => {
-            if (fetchErr) return reject(fetchErr);
-            return resolve({ updated: true, record: row });
-          });
-        }
+        const fetchSql = `SELECT * FROM donations WHERE ${condition}`;
+        db.get(fetchSql, [idOrRef], (fetchErr, row) => {
+          if (fetchErr) return reject(fetchErr);
+          return resolve({ updated: true, record: row });
+        });
+      });
+    });
+  },
+
+  // Updates mutable donor fields while keeping bank name, amount & date IMMUTABLE
+  updateTributeDetails: (refCode, { nickname, remark, final_words }) => {
+    return new Promise((resolve, reject) => {
+      const sql = `
+        UPDATE donations
+        SET nickname = COALESCE(?, nickname),
+            remark = COALESCE(?, remark),
+            final_words = COALESCE(?, final_words)
+        WHERE reference_code = ? COLLATE NOCASE
+      `;
+      db.run(sql, [
+        nickname !== undefined && nickname !== null ? nickname.trim() : null,
+        remark !== undefined && remark !== null ? remark.trim() : null,
+        final_words !== undefined && final_words !== null ? final_words.trim() : null,
+        refCode
+      ], function(err) {
+        if (err) return reject(err);
+        dbService.getDonationByReference(refCode).then(resolve).catch(reject);
       });
     });
   },

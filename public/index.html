@@ -19,102 +19,75 @@
       </div>
       <h1 class="app-title" id="pageTitle">Donation & Tribute Portal</h1>
       <p class="app-subtitle" id="pageSubtitle">
-        Submit your tribute, nickname, and bank transfer details below. You will receive an instant confirmation via Email, WhatsApp, and Telegram once received.
+        Complete the quick details below, make your transfer to PalmPay, and receive your instant confirmation link on WhatsApp to add your personal tribute and nickname.
       </p>
     </header>
 
     <!-- Main Card -->
     <div class="card">
-      <form id="donationForm">
+      <!-- 3-Step Process Indicator -->
+      <div class="steps-box">
+        <div class="step-item">
+          <div class="step-num">1</div>
+          <div class="step-text">Enter name & WhatsApp number</div>
+        </div>
+        <div class="step-item">
+          <div class="step-num">2</div>
+          <div class="step-text">Transfer to PalmPay account</div>
+        </div>
+        <div class="step-item">
+          <div class="step-num">3</div>
+          <div class="step-text">Receive WhatsApp link to add tribute</div>
+        </div>
+      </div>
+
+      <!-- Critical Warning Notice Banner -->
+      <div class="warning-banner">
+        <div class="warning-icon">⚠️</div>
+        <div class="warning-content">
+          <strong>Important Notice:</strong>
+          <p>
+            Please enter your <strong>First Name</strong> and <strong>Last Name</strong> exactly as they appear on your bank account, and provide a <strong>functional WhatsApp phone number</strong>. Inputting a wrong name or WhatsApp number could lead to the system not confirming your transfer properly.
+          </p>
+        </div>
+      </div>
+
+      <!-- 3-Field Pre-Transfer Form -->
+      <form id="pledgeForm">
         <div class="form-grid">
           
-          <!-- Sender Bank Name -->
+          <!-- First Name -->
           <div class="form-group">
-            <label for="sender_bank_name">
-              Sender Name on Bank Transfer <span style="color:#d83b01;">*</span>
-              <span class="label-desc">(As it appears on your PalmPay/Bank account)</span>
+            <label for="first_name">
+              First Name <span style="color:#d83b01;">*</span>
+              <span class="label-desc">(As it appears on your bank account)</span>
             </label>
-            <input type="text" id="sender_bank_name" name="sender_bank_name" placeholder="e.g., Alabi Chidi Adeola" required>
+            <input type="text" id="first_name" name="first_name" placeholder="e.g., Mariam" required autocomplete="given-name">
           </div>
 
-          <!-- Common Name / Nickname -->
+          <!-- Last Name -->
           <div class="form-group">
-            <label for="nickname">
-              Common Name / Nickname <span style="color:#d83b01;">*</span>
-              <span class="label-desc">(Displayed publicly on the board)</span>
+            <label for="last_name">
+              Last Name / Surname <span style="color:#d83b01;">*</span>
+              <span class="label-desc">(As it appears on your bank account)</span>
             </label>
-            <input type="text" id="nickname" name="nickname" placeholder="e.g., Ade / Big Chidi" required>
+            <input type="text" id="last_name" name="last_name" placeholder="e.g., Adepoju" required autocomplete="family-name">
           </div>
 
-          <!-- Amount -->
+          <!-- WhatsApp Number -->
           <div class="form-group full-width">
-            <label for="amount">
-              Donation Amount (<span id="currencySymbol">₦</span>) <span style="color:#d83b01;">*</span>
+            <label for="whatsapp_number">
+              Functional WhatsApp Number <span style="color:#d83b01;">*</span>
+              <span class="label-desc">(Your personalized tribute edit link will be sent here upon transfer)</span>
             </label>
-            <input type="number" id="amount" name="amount" min="100" step="100" placeholder="Enter amount (e.g., 10000)" required>
-            <div class="amount-chips">
-              <button type="button" class="amount-chip" data-amount="5000">₦5,000</button>
-              <button type="button" class="amount-chip" data-amount="10000">₦10,000</button>
-              <button type="button" class="amount-chip" data-amount="20000">₦20,000</button>
-              <button type="button" class="amount-chip" data-amount="50000">₦50,000</button>
-              <button type="button" class="amount-chip" data-amount="100000">₦100,000</button>
-            </div>
-          </div>
-
-          <!-- Remark -->
-          <div class="form-group full-width">
-            <label for="remark">
-              Transfer Remark / Description
-              <span class="label-desc">(The note you will type in your bank app narration)</span>
-            </label>
-            <input type="text" id="remark" name="remark" placeholder="e.g., Memorial support from Ade">
-          </div>
-
-          <!-- Final words to Honoree -->
-          <div class="form-group full-width">
-            <label for="final_words" id="finalWordsLabel">
-              Final Words to Honoree
-              <span class="label-desc">(A personal message or tribute)</span>
-            </label>
-            <textarea id="final_words" name="final_words" rows="3" placeholder="Share your heartfelt message, memories, or final words..."></textarea>
-          </div>
-
-          <!-- Single Preferred Confirmation Channel (To avoid overloading the system) -->
-          <div class="form-group full-width">
-            <label>
-              Choose Where to Receive Your Payment Confirmation <span style="color:#d83b01;">*</span>
-              <span class="label-desc">(Select one method: WhatsApp, Telegram, or Email)</span>
-            </label>
-            <div class="channel-selector">
-              <label class="channel-option active" id="optionWhatsapp">
-                <input type="radio" name="preferred_channel" value="whatsapp" checked>
-                <span>💬 WhatsApp</span>
-              </label>
-              <label class="channel-option" id="optionTelegram">
-                <input type="radio" name="preferred_channel" value="telegram">
-                <span>✈️ Telegram</span>
-              </label>
-              <label class="channel-option" id="optionEmail">
-                <input type="radio" name="preferred_channel" value="email">
-                <span>✉️ Email</span>
-              </label>
-            </div>
-          </div>
-
-          <!-- Single Dynamic Contact Field -->
-          <div class="form-group full-width" id="contactFieldGroup">
-            <label for="contact_value" id="contactLabel">
-              WhatsApp Phone Number <span style="color:#d83b01;">*</span>
-              <span class="label-desc" id="contactDesc">(We will send your payment receipt to this number)</span>
-            </label>
-            <input type="text" id="contact_value" name="contact_value" placeholder="e.g., 08012345678" required>
+            <input type="tel" id="whatsapp_number" name="whatsapp_number" placeholder="e.g., 08012345678 or +234..." required autocomplete="tel">
           </div>
 
         </div>
 
-        <div style="margin-top: 24px;">
+        <div style="margin-top: 16px;">
           <button type="submit" class="btn btn-primary" id="submitBtn">
-            <span>Continue to Bank Transfer Details</span>
+            <span>Proceed to Bank Transfer Details</span>
             <span>➔</span>
           </button>
         </div>
@@ -131,10 +104,10 @@
   <div class="modal-overlay" id="transferModal">
     <div class="modal-card">
       <div style="text-align: center; margin-bottom: 20px;">
-        <div style="font-size: 36px; margin-bottom: 8px;">🏦</div>
-        <h2 style="font-size: 22px; font-weight: 700;">Complete Bank Transfer</h2>
-        <p style="font-size: 14px; color: var(--text-secondary);">
-          Your tribute pledge has been recorded. Please transfer the pledged amount now.
+        <div style="font-size: 38px; margin-bottom: 8px;">🏦</div>
+        <h2 style="font-size: 22px; font-weight: 700;">Complete Your Bank Transfer</h2>
+        <p style="font-size: 14px; color: var(--text-secondary); margin-top: 4px;">
+          Your details have been registered. Please transfer your donation to the PalmPay account below.
         </p>
       </div>
 
@@ -147,35 +120,32 @@
           <span class="bank-label">Account Number:</span>
           <span class="bank-val">
             <span id="modalAccountNum">8012345678</span>
-            <button class="copy-btn" onclick="copyToClipboard('modalAccountNum')">Copy</button>
+            <button class="copy-btn" type="button" onclick="copyToClipboard('modalAccountNum')">Copy</button>
           </span>
         </div>
         <div class="bank-row">
           <span class="bank-label">Account Name:</span>
           <span class="bank-val" id="modalAccountName">Donation Account</span>
         </div>
-        <div class="bank-row">
-          <span class="bank-label">Amount:</span>
-          <span class="bank-val" id="modalAmount" style="color: var(--success);">₦0.00</span>
-        </div>
-        <div class="bank-row" style="background: #e8f4fd; padding: 8px 10px; border-radius: 6px; margin-top: 8px;">
-          <span class="bank-label" style="font-weight: 600; color: #004578;">Reference Code:</span>
+        <div class="bank-row" style="background: #e8f4fd; padding: 10px 12px; border-radius: 6px; margin-top: 10px;">
+          <span class="bank-label" style="font-weight: 600; color: #004578;">Narration / Ref Code:</span>
           <span class="bank-val" style="color: #0078d4;">
             <span id="modalRefCode">DON-XXXX</span>
-            <button class="copy-btn" onclick="copyToClipboard('modalRefCode')">Copy</button>
+            <button class="copy-btn" type="button" onclick="copyToClipboard('modalRefCode')">Copy</button>
           </span>
         </div>
       </div>
 
       <div class="alert-callout">
-        ⚠️ <strong>Important:</strong> Put reference code <strong id="modalRefCodeCallout">DON-XXXX</strong> in your transfer remark/narration so your payment confirms immediately!
+        💬 <strong>What happens next:</strong><br>
+        Send any amount from your bank app. As soon as money hits the account, PalmPay alerts our automated system, and we will immediately send a WhatsApp message to your number with your personal link to add your nickname, remark, and heartfelt final words!
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 20px;">
-        <button class="btn btn-primary" onclick="closeModalAndRedirect()">
+        <button class="btn btn-primary" type="button" onclick="closeModalAndRedirect()">
           I Have Made The Transfer
         </button>
-        <button class="btn btn-secondary" onclick="closeModal()">
+        <button class="btn btn-secondary" type="button" onclick="closeModal()">
           Close
         </button>
       </div>
@@ -185,4 +155,3 @@
   <script src="/js/donate.js"></script>
 </body>
 </html>
-

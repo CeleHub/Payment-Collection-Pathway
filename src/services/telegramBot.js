@@ -1,18 +1,119 @@
-const TelegramBot = require('node-telegram-bot-api');
+const axios = require('axios');
+const EventEmitter = require('events');
 const config = require('../config');
 const { dbService } = require('../db');
 const { dispatchAllConfirmations } = require('./notifier');
 
+class SimpleTelegramBot extends EventEmitter {
+  constructor(token) {
+    super();
+    this.token = token;
+    this.baseUrl = `https://api.telegram.org/bot${token}`;
+    this.textHandlers = [];
+    this.offset = 0;
+    this.polling = false;
+  }
+
+  async sendMessage(chatId, text, options = {}) {
+    try {
+      const res = await axios.post(`${this.baseUrl}/sendMessage`, {
+        chat_id: chatId,
+        text,
+        parse_mode: options.parse_mode,
+        reply_markup: options.reply_markup
+      });
+      return res.data?.result;
+    } catch (err) {
+      this.emit('error', err);
+      throw err;
+    }
+  }
+
+  async editMessageText(text, options = {}) {
+    try {
+      const res = await axios.post(`${this.baseUrl}/editMessageText`, {
+        chat_id: options.chat_id,
+        message_id: options.message_id,
+        text,
+        parse_mode: options.parse_mode,
+        reply_markup: options.reply_markup
+      });
+      return res.data?.result;
+    } catch (err) {
+      this.emit('error', err);
+      throw err;
+    }
+  }
+
+  async answerCallbackQuery(id, options = {}) {
+    try {
+      const res = await axios.post(`${this.baseUrl}/answerCallbackQuery`, {
+        callback_query_id: id,
+        text: options.text,
+        show_alert: options.show_alert
+      });
+      return res.data?.result;
+    } catch (err) {
+      this.emit('error', err);
+      throw err;
+    }
+  }
+
+  onText(regex, callback) {
+    this.textHandlers.push({ regex, callback });
+  }
+
+  startPolling() {
+    this.polling = true;
+    this._poll();
+  }
+
+  async _poll() {
+    if (!this.polling) return;
+    try {
+      const res = await axios.get(`${this.baseUrl}/getUpdates`, {
+        params: { offset: this.offset, timeout: 20 },
+        timeout: 25000
+      });
+      if (res.data && res.data.ok && Array.isArray(res.data.result)) {
+        for (const update of res.data.result) {
+          this.offset = update.update_id + 1;
+          if (update.message && update.message.text) {
+            const text = update.message.text;
+            for (const handler of this.textHandlers) {
+              const match = text.match(handler.regex);
+              if (match) handler.callback(update.message, match);
+            }
+          }
+          if (update.callback_query) {
+            this.emit('callback_query', update.callback_query);
+          }
+        }
+      }
+    } catch (err) {
+      // Silently retry polling without crashing
+    }
+    if (this.polling) {
+      setTimeout(() => this._poll(), 2000);
+    }
+  }
+
+  stopPolling() {
+    this.polling = false;
+  }
+}
+
 let bot = null;
 
 function initTelegramBot() {
-  if (!config.telegram.botToken) {
-    console.log('ℹ️  [Telegram Bot] No TELEGRAM_BOT_TOKEN provided. Running in simulation mode.');
+  if (!config.telegram.botToken || config.telegram.botToken === 'your_telegram_bot_token') {
+    console.log('ℹ️  [Telegram Bot] No valid TELEGRAM_BOT_TOKEN provided. Running in simulation mode.');
     return null;
   }
 
   try {
-    bot = new TelegramBot(config.telegram.botToken, { polling: true });
+    bot = new SimpleTelegramBot(config.telegram.botToken);
+    bot.startPolling();
     console.log('🤖 [Telegram Bot] Polling started successfully.');
 
     // Command: /start
@@ -20,7 +121,6 @@ function initTelegramBot() {
       const chatId = msg.chat.id;
       const param = match[1] ? match[1].trim() : '';
 
-      // Check if donor started bot with a ref code e.g. /start ref_DON-4821
       if (param.startsWith('ref_')) {
         const refCode = param.replace('ref_', '');
         const donation = await dbService.getDonationByReference(refCode);
@@ -115,7 +215,6 @@ function initTelegramBot() {
           return bot.sendMessage(msg.chat.id, `❌ Donation reference \`${ref}\` not found.`, { parse_mode: 'Markdown' });
         }
         
-        // Dispatch notifications
         dispatchAllConfirmations(result.record, bot);
 
         bot.sendMessage(
@@ -128,7 +227,7 @@ function initTelegramBot() {
       }
     });
 
-    // Handle Inline Button clicks (Approve / Reject)
+    // Handle Inline Button clicks
     bot.on('callback_query', async (query) => {
       const { data, message, id } = query;
       if (!data) return;
@@ -142,10 +241,8 @@ function initTelegramBot() {
             return bot.answerCallbackQuery(id, { text: 'Record not found!', show_alert: true });
           }
 
-          // Trigger all 3 notifications
           dispatchAllConfirmations(result.record, bot);
 
-          // Update the Telegram message
           await bot.editMessageText(
             `${message.text}\n\n✅ *STATUS: VERIFIED & CONFIRMED*\n` +
             `Emails, Telegram and WhatsApp notifications dispatched.`,
@@ -178,15 +275,6 @@ function initTelegramBot() {
       }
     });
 
-    bot.on('polling_error', (error) => {
-      // Avoid spamming logs if token is placeholder
-      if (error.code === 'EFATAL' || error.message.includes('401')) {
-        console.warn('⚠️  [Telegram Bot] Polling authorization error. Please check your TELEGRAM_BOT_TOKEN.');
-      } else {
-        console.error('⚠️  [Telegram Bot Error]:', error.message);
-      }
-    });
-
     return bot;
   } catch (err) {
     console.error('❌ Failed to initialize Telegram Bot:', err.message);
@@ -194,9 +282,6 @@ function initTelegramBot() {
   }
 }
 
-/**
- * Send an Admin alert with 1-Click Verification buttons when a donor submits the form
- */
 async function notifyAdminNewPledge(donation) {
   if (!bot || !config.telegram.adminChatId) {
     console.log(`[Admin Bot Alert (Simulated)] New submission for ${donation.reference_code} (${donation.sender_bank_name} - ${config.bank.currencySymbol}${donation.amount})`);
@@ -246,4 +331,3 @@ module.exports = {
   notifyAdminNewPledge,
   getBotInstance
 };
-

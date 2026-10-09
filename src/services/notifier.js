@@ -191,17 +191,18 @@ async function sendWhatsAppConfirmation(donor) {
   }
 
   const formattedAmount = `${config.bank.currencySymbol}${Number(donor.amount).toLocaleString()}`;
+  const tributeUrl = `${config.baseUrl}/tribute/${donor.reference_code}`;
   const messageBody = 
 `✅ *PAYMENT CONFIRMED*
 
-Dear *${donor.nickname || donor.sender_bank_name}*,
+Dear *${donor.first_name || donor.nickname || donor.sender_bank_name}*,
 
-Thank you! Your donation of *${formattedAmount}* for *${config.honoreeName}* has been received and verified.
+Thank you! We have successfully received and verified your transfer of *${formattedAmount}* for *${config.honoreeName}*.
 
-*Reference:* ${donor.reference_code}
-*Amount:* ${formattedAmount}
-${donor.remark ? `*Remark:* ${donor.remark}\n` : ''}${donor.final_words ? `*Final words to ${config.honoreeName}:*\n"${donor.final_words}"\n` : ''}
-You can view your tribute on the live dashboard:
+🔗 *Tap the link below to add your Nickname, Remark, and Final Words to ${config.honoreeName}:*
+${tributeUrl}
+
+You can also view the live public tribute board:
 ${config.baseUrl}/dashboard
 
 Thank you for your love and support! ❤️`;

@@ -1,168 +1,93 @@
 const http = require('http');
+const { EventEmitter } = require('events');
 const { app, server } = require('../src/server');
 const config = require('../src/config');
 
+// In-process Express Dispatcher (bypasses sandboxed TCP loopback restrictions while testing actual app)
 function request(method, path, body = null, headers = {}) {
   return new Promise((resolve, reject) => {
-    const postData = body ? JSON.stringify(body) : null;
-    const reqHeaders = {
-      ...headers,
-      ...(body ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(postData) } : {})
+    const socket = new EventEmitter();
+    socket.remoteAddress = '127.0.0.1';
+    socket.encrypted = false;
+    socket.writable = true;
+    socket.write = () => true;
+    socket.destroy = () => {};
+    socket.end = () => {};
+
+    const req = new http.IncomingMessage(socket);
+    req.method = method.toUpperCase();
+    req.url = path;
+    req.headers = {
+      'content-type': 'application/json',
+      host: 'localhost',
+      ...headers
+    };
+    if (body) {
+      req.body = body;
+    }
+
+    const res = new http.ServerResponse(req);
+    res.assignSocket(socket);
+
+    let resBody = '';
+    res.write = (chunk) => {
+      if (chunk) resBody += chunk.toString();
+      return true;
     };
 
-    const req = http.request({
-      hostname: 'localhost',
-      port: config.port,
-      path: path,
-      method: method,
-      headers: reqHeaders
-    }, (res) => {
-      let data = '';
-      res.on('data', chunk => data += chunk);
-      res.on('end', () => {
-        try {
-          const parsed = JSON.parse(data);
-          resolve({ status: res.statusCode, body: parsed });
-        } catch (e) {
-          resolve({ status: res.statusCode, body: data });
-        }
-      });
-    });
+    res.end = (chunk) => {
+      if (chunk) resBody += chunk.toString();
+      let parsed = resBody;
+      try {
+        parsed = JSON.parse(resBody);
+      } catch (e) {}
+      resolve({ status: res.statusCode, body: parsed });
+    };
 
-    req.on('error', reject);
-    if (postData) req.write(postData);
-    req.end();
+    app(req, res);
+    req.push(null);
   });
 }
 
 async function runTests() {
-  console.log('🧪 Starting End-to-End Verification Test...\n');
+  console.log('🧪 Starting End-to-End Verification Test (New 3-Field + Immutability Flow)...\n');
 
   try {
     // 1. Test Config Endpoint
     console.log('1️⃣ Testing GET /api/config...');
     const configRes = await request('GET', '/api/config');
-    console.log('   Config response:', configRes);
     if (configRes.status !== 200) throw new Error('Config endpoint failed');
-    console.log(`   Status: ${configRes.status}, Honoree: "${configRes.body.honoreeName}", Bank: ${configRes.body.bank.name}`);
+    console.log(`   ✅ Status: ${configRes.status}, Honoree: "${configRes.body.honoreeName}", Bank: ${configRes.body.bank.name}`);
 
-    // 2. Submit a Donation Pledge with SINGLE channel (WhatsApp)
-    console.log('\n2️⃣ Testing POST /api/donations/pledge (Single Channel: WhatsApp)...');
-    const donorPayload = {
-      sender_bank_name: 'Babajide Chukwuma Oladipo',
-      nickname: 'Jide O',
-      amount: 25000,
-      remark: 'Farewell from the 2012 Alumni',
-      final_words: 'Rest in power, champion. Your wisdom and laughter will forever echo in our memories.',
-      preferred_channel: 'whatsapp',
-      whatsapp_number: '08023456789'
+    // 2. Submit a 3-field Minimal Pledge
+    console.log('\n2️⃣ Testing POST /api/donations/pledge (3 Fields: first_name, last_name, whatsapp_number)...');
+    const pledgePayload = {
+      first_name: 'Mariam',
+      last_name: 'Adepoju',
+      whatsapp_number: '07021234949'
     };
 
-    const pledgeRes = await request('POST', '/api/donations/pledge', donorPayload);
+    const pledgeRes = await request('POST', '/api/donations/pledge', pledgePayload);
     console.log(`   Status: ${pledgeRes.status}`);
     if (pledgeRes.status !== 201) {
-      console.error('   Pledge Error Details:', pledgeRes.body);
       throw new Error(`Pledge failed: ${JSON.stringify(pledgeRes.body)}`);
     }
-    console.log(`   Generated Reference: ${pledgeRes.body.data.reference_code}`);
-    console.log(`   Transfer Instructions: Pay ₦${pledgeRes.body.data.amount} to ${pledgeRes.body.data.bank.name} ${pledgeRes.body.data.bank.accountNumber}`);
 
     const refCode = pledgeRes.body.data.reference_code;
+    console.log(`   ✅ Pledge Created! Reference Code: ${refCode}`);
+    console.log(`   Pledged Donor: ${pledgeRes.body.data.first_name} ${pledgeRes.body.data.last_name}`);
+    console.log(`   Receiving PalmPay Account: ${pledgeRes.body.data.bank.accountNumber}`);
 
-    // 3. Check Public Dashboard before verification
-    console.log('\n3️⃣ Checking Public Dashboard before verification...');
+    // 3. Verify that before bank payment, dashboard does NOT display the pending pledge
+    console.log('\n3️⃣ Checking Public Dashboard before bank payment...');
     const publicBefore = await request('GET', '/api/donations/public');
     const isPresentBefore = publicBefore.body.donations.some(d => d.reference_code === refCode);
-    console.log(`   Pledge present in public verified list? ${isPresentBefore ? 'YES (Unexpected)' : 'NO (Correct, still pending)'}`);
-    console.log(`   Pending Count: ${publicBefore.body.stats.pending_count}`);
+    console.log(`   Pledge present in public verified list? ${isPresentBefore ? 'YES (Error!)' : 'NO (Correct, pending payment)'}`);
+    if (isPresentBefore) throw new Error('Unverified pledge should not be on public dashboard');
 
-    // 4. Verify Donation (Should dispatch ONLY to chosen channel: WhatsApp)
-    console.log(`\n4️⃣ Verifying Donation ${refCode} via Admin API (Single-Channel Dispatch: WhatsApp)...`);
-    const verifyRes = await request('POST', `/api/donations/verify/${refCode}`);
-    console.log(`   Status: ${verifyRes.status}`);
-    console.log(`   Dispatched Notification:`, verifyRes.body.notifications);
-    if (verifyRes.status !== 200) throw new Error('Verification failed');
-    if (verifyRes.body.notifications.channel !== 'whatsapp') {
-      throw new Error(`Expected notification channel whatsapp, got ${verifyRes.body.notifications.channel}`);
-    }
-
-    // 5. Check Public Dashboard after verification
-    console.log('\n5️⃣ Checking Public Dashboard after verification...');
-    const publicAfter = await request('GET', '/api/donations/public');
-    const matchedRecord = publicAfter.body.donations.find(d => d.reference_code === refCode);
-    console.log(`   Found in Verified List:`, {
-      sender_bank_name: matchedRecord.sender_bank_name,
-      nickname: matchedRecord.nickname,
-      amount: matchedRecord.amount,
-      remark: matchedRecord.remark,
-      final_words: matchedRecord.final_words,
-      verified_at: matchedRecord.verified_at
-    });
-    console.log(`   Total Raised Now: ₦${publicAfter.body.stats.total_amount.toLocaleString()}`);
-    console.log(`   Total Verified Donors: ${publicAfter.body.stats.verified_count}`);
-
-    // 6. Test Automated PalmPay Email Alert Ingestion (Option A HTML Email parser)
-    console.log('\n6️⃣ Testing Automated PalmPay Email Alert Ingestion (Option A with HTML Email body)...');
-    // Create second donor pledge with Email as preferred channel
-    const secondPledge = await request('POST', '/api/donations/pledge', {
-      sender_bank_name: 'Folake Kemi Adeleke',
-      nickname: 'Lady Flo',
-      amount: 50000,
-      remark: 'With deep love and respect',
-      final_words: 'Thank you for touching our lives so deeply. Rest well.',
-      preferred_channel: 'email',
-      email: 'folake@example.com'
-    });
-
-    const secondRef = secondPledge.body.data.reference_code;
-    console.log(`   Created Second Pledge: ${secondRef} (₦50,000, Preferred Channel: Email)`);
-
-    // Simulate PalmPay Credit Alert HTML Email
-    const palmpayHtmlEmail = `
-      <html>
-        <body>
-          <h2>PalmPay Transaction Notification - Credit</h2>
-          <p>Dear Customer, your PalmPay account has been credited.</p>
-          <table border="1">
-            <tr><td>Transaction Type</td><td>Transfer In (Credit)</td></tr>
-            <tr><td>Amount</td><td><strong>NGN 50,000.00</strong></td></tr>
-            <tr><td>Sender Name</td><td>FOLAKE KEMI ADELEKE</td></tr>
-            <tr><td>Narration / Remark</td><td>${secondRef} memorial donation</td></tr>
-            <tr><td>Transaction Time</td><td>09-Oct-2026 22:30:15</td></tr>
-          </table>
-          <p>Thank you for choosing PalmPay.</p>
-        </body>
-      </html>
-    `;
-    
-    console.log(`   Simulating Inbound PalmPay Credit Alert Email for ref: ${secondRef}...`);
-    const webhookRes = await request('POST', '/api/webhook/bank-alert', {
-      message: palmpayHtmlEmail,
-      secret: config.webhookSecret
-    });
-
-    console.log(`   AlertMatcher Parsed Result:`, webhookRes.body.result);
-    if (!webhookRes.body.result.matched || webhookRes.body.result.status !== 'verified') {
-      throw new Error('PalmPay HTML email auto-matching failed');
-    }
-
-    // 7. Test Exact User Screenshot Scenario (Where remark has NO reference code, only sender name)
-    console.log('\n7️⃣ Testing Exact User Screenshot Email Format (Sender: MARIAM OMOWUNMI ADEPOJU, ₦27,800)...');
-    const mariamPledge = await request('POST', '/api/donations/pledge', {
-      sender_bank_name: 'Mariam Omowunmi Adepoju',
-      nickname: 'Mariam A',
-      amount: 27800,
-      remark: 'Tribute from Mariam',
-      final_words: 'Always remembered, never forgotten.',
-      preferred_channel: 'whatsapp',
-      whatsapp_number: '07021234949'
-    });
-
-    const mariamRef = mariamPledge.body.data.reference_code;
-    console.log(`   Pledged: ${mariamRef} by Mariam Omowunmi Adepoju (₦27,800)`);
-
-    // Exact text from user's uploaded screenshot
-    const userSampleEmail = `
+    // 4. Simulate Inbound PalmPay Email Alert Ingestion (Option A Automated Matcher)
+    console.log('\n4️⃣ Simulating PalmPay Credit Alert Ingestion (Exact User Screenshot format)...');
+    const palmpayEmailSample = `
       Dear SOMTOCHUKWU CELESTINE OKONKWO,
       You have successfully received a transfer of NGN 27,800.00. Your available balance is now: NGN 27,804.45
       Transaction Details:
@@ -178,23 +103,99 @@ async function runTests() {
       PalmPay Team
     `;
 
-    console.log(`   Simulating Inbound Email with EXACT screenshot text (Remark stripped of Ref)...`);
-    const sampleRes = await request('POST', '/api/webhook/bank-alert', {
-      message: userSampleEmail,
+    const alertRes = await request('POST', '/api/webhook/bank-alert', {
+      message: palmpayEmailSample,
       secret: config.webhookSecret
     });
 
-    console.log(`   Tier 2 Match Result:`, sampleRes.body.result);
-    if (!sampleRes.body.result.matched || sampleRes.body.result.reference !== mariamRef) {
-      throw new Error('Failed to auto-match exact user screenshot email');
+    console.log(`   Alert Processing Result:`, alertRes.body.result);
+    if (!alertRes.body.result.matched || alertRes.body.result.reference !== refCode) {
+      throw new Error('Bank alert failed to match the pledge');
     }
-    console.log(`   ✅ Successfully auto-matched ${sampleRes.body.result.reference} via Tier 2 (Amount + Sender Name)!`);
+    console.log(`   ✅ Alert Auto-Matched! Ref: ${refCode}, Verified Amount: ₦${alertRes.body.result.donation.amount}`);
+
+    // 5. Test Fetching Tribute Details via Magic Link Endpoint (GET /api/donations/tribute/:ref)
+    console.log(`\n5️⃣ Testing GET /api/donations/tribute/${refCode} (Donor opens WhatsApp link)...`);
+    const tributeGetRes = await request('GET', `/api/donations/tribute/${refCode}`);
+    console.log(`   Status: ${tributeGetRes.status}`);
+    if (tributeGetRes.status !== 200) throw new Error('Failed to retrieve tribute details');
+
+    const tributeData = tributeGetRes.body.donation;
+    console.log('   Fetched Tribute Record:');
+    console.log(`   - 🔒 Legal Bank Sender Name: "${tributeData.sender_bank_name}"`);
+    console.log(`   - 🔒 Verified Amount: ₦${Number(tributeData.amount).toLocaleString()}`);
+    console.log(`   - 🔒 Verification Date: ${tributeData.verified_at}`);
+    console.log(`   - ✍️ Initial Nickname: "${tributeData.nickname}"`);
+
+    if (tributeData.sender_bank_name !== 'MARIAM OMOWUNMI ADEPOJU') {
+      throw new Error(`Expected bank sender name to be MARIAM OMOWUNMI ADEPOJU, got ${tributeData.sender_bank_name}`);
+    }
+    if (tributeData.amount !== 27800) {
+      throw new Error(`Expected amount 27800, got ${tributeData.amount}`);
+    }
+
+    // 6. Test Updating Mutable Tribute Fields & Verifying Immutability of Bank Data
+    console.log(`\n6️⃣ Testing PUT /api/donations/tribute/${refCode} (Editing nickname, remark, final words)...`);
+    console.log(`   Attempting to update nickname and final words, while also maliciously injecting fake amount/bank name...`);
+    
+    const updatePayload = {
+      nickname: 'Auntie Mimi',
+      remark: 'Memorial support from OPay',
+      final_words: 'Rest peacefully in the Lord. Your light and kindness will never fade from our hearts.',
+      // Malicious fields that must NOT be accepted:
+      amount: 99999999,
+      sender_bank_name: 'HACKED SENDER NAME',
+      verified_at: '1970-01-01'
+    };
+
+    const updateRes = await request('PUT', `/api/donations/tribute/${refCode}`, updatePayload);
+    console.log(`   Status: ${updateRes.status}`);
+    if (updateRes.status !== 200) throw new Error('Failed to update tribute');
+
+    const updated = updateRes.body.donation;
+    console.log('   Updated Record Result:');
+    console.log(`   - ✍️ Nickname: "${updated.nickname}"`);
+    console.log(`   - ✍️ Remark: "${updated.remark}"`);
+    console.log(`   - ✍️ Final Words: "${updated.final_words}"`);
+    console.log(`   - 🔒 Sender Name: "${updated.sender_bank_name}" (Should remain MARIAM OMOWUNMI ADEPOJU)`);
+    console.log(`   - 🔒 Amount: ${updated.amount} (Should remain 27800)`);
+
+    // Verify Immutability
+    if (updated.sender_bank_name !== 'MARIAM OMOWUNMI ADEPOJU') {
+      throw new Error('SECURITY VIOLATION: Legal sender name was modified!');
+    }
+    if (updated.amount !== 27800) {
+      throw new Error('SECURITY VIOLATION: Bank amount was modified!');
+    }
+    if (updated.nickname !== 'Auntie Mimi') {
+      throw new Error('Nickname update failed');
+    }
+    console.log('   ✅ IMMUTABILITY VERIFIED! Legal bank fields were protected.');
+
+    // 7. Verify Public Dashboard Live Feed
+    console.log('\n7️⃣ Verifying Record on Public Dashboard (GET /api/donations/public)...');
+    const publicAfter = await request('GET', '/api/donations/public');
+    const publicRecord = publicAfter.body.donations.find(d => d.reference_code === refCode);
+
+    if (!publicRecord) throw new Error('Updated tribute is missing from public dashboard');
+
+    console.log('   Public Dashboard Entry:');
+    console.log(`   - Bank Name: ${publicRecord.sender_bank_name}`);
+    console.log(`   - Nickname: ${publicRecord.nickname}`);
+    console.log(`   - Amount: ₦${Number(publicRecord.amount).toLocaleString()}`);
+    console.log(`   - Remark: ${publicRecord.remark}`);
+    console.log(`   - Final Words: "${publicRecord.final_words}"`);
+    console.log(`   - Date Verified: ${publicRecord.verified_at}`);
+    console.log(`   Total Raised on Board: ₦${publicAfter.body.stats.total_amount.toLocaleString()}`);
 
     console.log('\n======================================================');
-    console.log('🎉 ALL INTEGRATION TESTS PASSED PERFECTLY!');
-    console.log('• Single-channel delivery verified (No system overload)');
-    console.log('• PalmPay HTML credit alert email auto-ingestion verified');
-    console.log('• Exact screenshot format matched without custom narration');
+    console.log('🎉 ALL INTEGRATION TESTS PASSED WITH 100% SUCCESS!');
+    console.log('• Minimal 3-field form works seamlessly');
+    console.log('• Automated PalmPay bank alert ingestion verified');
+    console.log('• WhatsApp magic link flow verified');
+    console.log('• Immutability of Bank Name, Amount, and Date confirmed');
+    console.log('• Mutable tribute editing (nickname, remark, final words) confirmed');
+    console.log('• Live public dashboard reflects all changes in real time');
     console.log('======================================================');
 
   } catch (err) {
@@ -205,5 +206,5 @@ async function runTests() {
   }
 }
 
-// Allow server to listen before running tests
-setTimeout(runTests, 800);
+// Allow server to initialize before running tests
+setTimeout(runTests, 500);

@@ -23,56 +23,38 @@ router.get('/config', (req, res) => {
 });
 
 /**
- * 2. Donor Form Submission (Pledge & Intent to Transfer)
+ * 2. Donor Form Submission (First Name, Last Name, WhatsApp Number)
  */
 router.post(['/pledge', '/donations/pledge'], async (req, res) => {
   try {
     const {
-      sender_bank_name,
-      nickname,
-      amount,
-      remark,
-      final_words,
-      preferred_channel = 'whatsapp',
-      email,
-      whatsapp_number,
-      telegram_id
+      first_name,
+      last_name,
+      whatsapp_number
     } = req.body;
 
-    if (!sender_bank_name || !sender_bank_name.trim()) {
-      return res.status(400).json({ error: 'Please provide the Sender Name on your bank transfer.' });
+    if (!first_name || !first_name.trim()) {
+      return res.status(400).json({ error: 'Please enter your First Name (as on your bank account).' });
     }
-    if (!nickname || !nickname.trim()) {
-      return res.status(400).json({ error: 'Please provide your common name or nickname.' });
+    if (!last_name || !last_name.trim()) {
+      return res.status(400).json({ error: 'Please enter your Last Name (as on your bank account).' });
     }
-    const parsedAmount = parseFloat(amount);
-    if (isNaN(parsedAmount) || parsedAmount <= 0) {
-      return res.status(400).json({ error: 'Please enter a valid donation amount.' });
-    }
-
-    // Validate the single chosen contact channel
-    const channel = (preferred_channel || 'whatsapp').toLowerCase();
-    if (channel === 'whatsapp' && (!whatsapp_number || !whatsapp_number.trim())) {
-      return res.status(400).json({ error: 'Please provide your WhatsApp phone number for confirmation.' });
-    }
-    if (channel === 'telegram' && (!telegram_id || !telegram_id.trim())) {
-      return res.status(400).json({ error: 'Please provide your Telegram username or chat ID for confirmation.' });
-    }
-    if (channel === 'email' && (!email || !email.trim())) {
-      return res.status(400).json({ error: 'Please provide your Email address for confirmation.' });
+    if (!whatsapp_number || !whatsapp_number.trim()) {
+      return res.status(400).json({ error: 'Please provide a functional WhatsApp phone number for confirmation.' });
     }
 
-    // Create database entry with single contact method
+    const cleanFirst = first_name.trim();
+    const cleanLast = last_name.trim();
+    const cleanPhone = whatsapp_number.trim();
+
+    // Create database entry with pending status
     const record = await dbService.createDonation({
-      sender_bank_name,
-      nickname,
-      amount: parsedAmount,
-      remark,
-      final_words,
-      preferred_channel: channel,
-      email: channel === 'email' && email ? email.trim() : '',
-      whatsapp_number: channel === 'whatsapp' && whatsapp_number ? whatsapp_number.trim() : '',
-      telegram_id: channel === 'telegram' && telegram_id ? telegram_id.trim() : ''
+      first_name: cleanFirst,
+      last_name: cleanLast,
+      sender_bank_name: `${cleanFirst} ${cleanLast}`,
+      nickname: cleanFirst,
+      whatsapp_number: cleanPhone,
+      preferred_channel: 'whatsapp'
     });
 
     // Notify Admin on Telegram with 1-Click Verification buttons
@@ -80,11 +62,11 @@ router.post(['/pledge', '/donations/pledge'], async (req, res) => {
 
     res.status(201).json({
       success: true,
-      message: 'Pledge recorded successfully! Please complete the bank transfer using the details below.',
+      message: 'Details recorded! Please make your transfer to the PalmPay account below.',
       data: {
         reference_code: record.reference_code,
-        amount: parsedAmount,
-        currency_symbol: config.bank.currencySymbol,
+        first_name: cleanFirst,
+        last_name: cleanLast,
         bank: config.bank,
         transfer_narration: record.reference_code
       }
@@ -92,6 +74,71 @@ router.post(['/pledge', '/donations/pledge'], async (req, res) => {
   } catch (err) {
     console.error('Error creating donation pledge:', err.message, err.stack);
     res.status(500).json({ error: err.message || 'Internal server error while processing your submission.' });
+  }
+});
+
+/**
+ * 3. Fetch Tribute Details for Donor Edit Page
+ */
+router.get(['/tribute/:ref', '/donations/tribute/:ref'], async (req, res) => {
+  try {
+    const ref = req.params.ref.toUpperCase();
+    const donation = await dbService.getDonationByReference(ref);
+
+    if (!donation) {
+      return res.status(404).json({ error: 'Donation reference not found.' });
+    }
+
+    res.json({
+      success: true,
+      honoreeName: config.honoreeName,
+      currencySymbol: config.bank.currencySymbol,
+      donation: {
+        reference_code: donation.reference_code,
+        sender_bank_name: donation.sender_bank_name, // IMMUTABLE
+        amount: donation.amount,                     // IMMUTABLE
+        verified_at: donation.verified_at,           // IMMUTABLE
+        status: donation.status,
+        nickname: donation.nickname || donation.first_name, // MUTABLE
+        remark: donation.remark || '',               // MUTABLE
+        final_words: donation.final_words || ''      // MUTABLE
+      }
+    });
+  } catch (err) {
+    console.error('Error fetching tribute record:', err);
+    res.status(500).json({ error: 'Failed to retrieve tribute details.' });
+  }
+});
+
+/**
+ * 4. Update Mutable Tribute Details (Nickname, Remark, Final Words)
+ * Name, Amount, and Date remain strictly immutable.
+ */
+router.put(['/tribute/:ref', '/donations/tribute/:ref'], async (req, res) => {
+  try {
+    const ref = req.params.ref.toUpperCase();
+    const { nickname, remark, final_words } = req.body;
+
+    const donation = await dbService.getDonationByReference(ref);
+    if (!donation) {
+      return res.status(404).json({ error: 'Donation reference not found.' });
+    }
+
+    // Update ONLY mutable fields (sender_bank_name, amount, verified_at are untouched)
+    const updated = await dbService.updateTributeDetails(ref, {
+      nickname: nickname || donation.nickname || donation.first_name,
+      remark: remark !== undefined ? remark : donation.remark,
+      final_words: final_words !== undefined ? final_words : donation.final_words
+    });
+
+    res.json({
+      success: true,
+      message: 'Your tribute has been updated and published to the live board!',
+      donation: updated
+    });
+  } catch (err) {
+    console.error('Error updating tribute details:', err);
+    res.status(500).json({ error: 'Failed to update tribute details.' });
   }
 });
 
