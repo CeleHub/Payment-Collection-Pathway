@@ -67,6 +67,14 @@ async function processBankAlert(rawPayload) {
           rawAlert: `Merged repeat pledge ${matchedRef}: ${text.substring(0, 150)}`
         });
 
+        // Ensure primary record has whatsapp_number if pending pledge had it
+        if (!mergedResult.record.whatsapp_number && donation.whatsapp_number) {
+          await dbService.updateDonorContact(existingVerified.reference_code, {
+            whatsapp_number: donation.whatsapp_number
+          });
+          mergedResult.record.whatsapp_number = donation.whatsapp_number;
+        }
+
         // Clean up redundant pending pledge
         await dbService.deleteDonationByReference(matchedRef);
 
@@ -163,6 +171,13 @@ async function processBankAlert(rawPayload) {
         return fn && ln && senderWords.includes(fn) && senderWords.includes(ln);
       });
       if (redundantPledge) {
+        // If the verified record had no whatsapp number, transfer it from the pending pledge!
+        if (!mergedResult.record.whatsapp_number && redundantPledge.whatsapp_number) {
+          await dbService.updateDonorContact(matchedVerified.reference_code, {
+            whatsapp_number: redundantPledge.whatsapp_number
+          });
+          mergedResult.record.whatsapp_number = redundantPledge.whatsapp_number;
+        }
         await dbService.deleteDonationByReference(redundantPledge.reference_code);
       }
 

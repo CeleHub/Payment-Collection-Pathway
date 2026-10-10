@@ -55,6 +55,15 @@ router.post(['/pledge', '/donations/pledge'], async (req, res) => {
 
     if (existing) {
       console.log(`ℹ️ [Pledge] Returning donor detected: ${existing.reference_code} (${existing.sender_bank_name}). Reusing reference code.`);
+      
+      // Update phone number and name in case it was missing (e.g. from a direct bank transfer) or updated
+      await dbService.updateDonorContact(existing.reference_code, {
+        whatsapp_number: cleanPhone,
+        first_name: cleanFirst,
+        last_name: cleanLast
+      });
+      console.log(`📱 [Pledge] Updated donor contact for ${existing.reference_code}: Phone=${cleanPhone}`);
+
       return res.status(201).json({
         success: true,
         message: `Welcome back, ${cleanFirst}! Your transfer will be automatically merged into your existing donation on the live board.`,

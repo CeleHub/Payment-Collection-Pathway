@@ -277,6 +277,24 @@ if (isPostgres) {
       return formatRow(res.rows[0]);
     },
 
+    updateDonorContact: async (refCode, { whatsapp_number, first_name, last_name }) => {
+      const sql = `
+        UPDATE donations
+        SET whatsapp_number = COALESCE($1, whatsapp_number),
+            first_name = COALESCE($2, first_name),
+            last_name = COALESCE($3, last_name)
+        WHERE LOWER(reference_code) = LOWER($4)
+        RETURNING *
+      `;
+      const res = await pool.query(sql, [
+        whatsapp_number ? whatsapp_number.trim() : null,
+        first_name ? first_name.trim() : null,
+        last_name ? last_name.trim() : null,
+        refCode
+      ]);
+      return formatRow(res.rows[0]);
+    },
+
     createDirectVerifiedDonation: async ({ sender_bank_name, amount, remark, rawAlert }) => {
       const referenceCode = generateReferenceCode();
       const cleanSender = (sender_bank_name || 'Anonymous Bank Donor').trim();
@@ -652,6 +670,27 @@ if (isPostgres) {
           nickname !== undefined && nickname !== null ? nickname.trim() : null,
           remark !== undefined && remark !== null ? remark.trim() : null,
           final_words !== undefined && final_words !== null ? final_words.trim() : null,
+          refCode
+        ], function(err) {
+          if (err) return reject(err);
+          dbService.getDonationByReference(refCode).then(resolve).catch(reject);
+        });
+      });
+    },
+
+    updateDonorContact: (refCode, { whatsapp_number, first_name, last_name }) => {
+      return new Promise((resolve, reject) => {
+        const sql = `
+          UPDATE donations
+          SET whatsapp_number = COALESCE(?, whatsapp_number),
+              first_name = COALESCE(?, first_name),
+              last_name = COALESCE(?, last_name)
+          WHERE reference_code = ? COLLATE NOCASE
+        `;
+        db.run(sql, [
+          whatsapp_number ? whatsapp_number.trim() : null,
+          first_name ? first_name.trim() : null,
+          last_name ? last_name.trim() : null,
           refCode
         ], function(err) {
           if (err) return reject(err);
