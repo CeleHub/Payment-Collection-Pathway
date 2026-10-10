@@ -391,7 +391,7 @@ function renderPersonalTable() {
 
   const personal = (currentData.personal || []).filter(item => {
     if (!search) return true;
-    const combined = `${item.reference_code} ${item.sender_bank_name} ${item.remark || ''} ${item.raw_bank_alert || ''}`.toLowerCase();
+    const combined = `${item.reference_code || ''} ${item.sender_bank_name || ''} ${item.remark || ''} ${item.raw_bank_alert || ''}`.toLowerCase();
     return combined.includes(search);
   });
 
@@ -855,7 +855,9 @@ function setupTabs() {
       activeTab = btn.getAttribute('data-tab');
       document.getElementById(activeTab).classList.add('active');
 
-      if (activeTab === 'logsTab') {
+      if (activeTab === 'personalTab') {
+        renderPersonalTable();
+      } else if (activeTab === 'logsTab') {
         fetchLogs();
       }
     });
