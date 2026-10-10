@@ -171,12 +171,19 @@ function renderSystemPills() {
 
   // WhatsApp
   const pillWa = document.getElementById('pillWa');
-  if (wa.state === 'connected') {
+  const isConnected = !!(wa.connected || wa.state === 'connected');
+  const hasQr = !!(wa.qr || wa.state === 'qr_ready');
+  const userNum = wa.userNumber || (wa.userJid ? `+${wa.userJid.split(':')[0].replace(/[^0-9]/g, '')}` : 'Online');
+
+  if (isConnected) {
     pillWa.className = 'pill pill-green';
-    pillWa.textContent = `WhatsApp: Connected (${wa.userNumber || 'Online'})`;
-  } else if (wa.state === 'qr_ready') {
+    pillWa.textContent = `WhatsApp: Connected (${userNum})`;
+  } else if (hasQr) {
     pillWa.className = 'pill pill-amber';
     pillWa.textContent = `WhatsApp: Scan QR Needed`;
+  } else if (wa.isConnecting || wa.state === 'connecting') {
+    pillWa.className = 'pill pill-amber';
+    pillWa.textContent = `WhatsApp: Connecting...`;
   } else {
     pillWa.className = 'pill pill-red';
     pillWa.textContent = `WhatsApp: Disconnected`;

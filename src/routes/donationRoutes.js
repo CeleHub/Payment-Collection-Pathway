@@ -539,6 +539,12 @@ router.get('/admin/overview', requireAdminPin, async (req, res) => {
   try {
     const data = await dbService.getAdminOverview();
     const waStatus = getWhatsAppStatus();
+    const userNumber = waStatus.userJid ? `+${waStatus.userJid.split(':')[0].replace(/[^0-9]/g, '')}` : 'Online';
+    const normalizedWa = {
+      ...waStatus,
+      state: waStatus.connected ? 'connected' : (waStatus.qr ? 'qr_ready' : (waStatus.isConnecting ? 'connecting' : 'disconnected')),
+      userNumber: waStatus.connected ? userNumber : null
+    };
 
     res.json({
       success: true,
@@ -550,7 +556,7 @@ router.get('/admin/overview', requireAdminPin, async (req, res) => {
       verified: data.verified,
       personal: data.personal,
       system: {
-        whatsapp: waStatus,
+        whatsapp: normalizedWa,
         imap: {
           enabled: config.imap.enabled,
           user: config.imap.user ? config.imap.user.replace(/(.{2})(.*)(@.*)/, '$1***$3') : 'Not Configured',

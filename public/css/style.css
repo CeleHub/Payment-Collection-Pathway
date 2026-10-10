@@ -609,6 +609,28 @@ textarea {
   margin: 18px 0;
 }
 
+.records-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  background: rgba(30, 41, 59, 0.45);
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid #60a5fa;
+  padding: 14px 18px;
+  border-radius: var(--radius-sm);
+  margin-bottom: 24px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text-body);
+  box-shadow: var(--shadow-xs);
+}
+
+.records-notice-icon {
+  flex-shrink: 0;
+  color: #60a5fa;
+  margin-top: 1px;
+}
+
 /* --------------------------------------------------------------------------
    Dashboard Specific Stats & KPI Cards
    -------------------------------------------------------------------------- */
