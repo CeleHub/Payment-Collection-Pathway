@@ -41,8 +41,8 @@ async function startEmailListener() {
     // Perform initial check
     await checkUnreadPalmpayEmails();
 
-    // Schedule periodic polling
-    const intervalMs = (config.imap.pollIntervalSeconds || 20) * 1000;
+    // Schedule periodic polling (defaults to 5s for near-instant reception)
+    const intervalMs = (config.imap.pollIntervalSeconds || 5) * 1000;
     pollTimer = setInterval(checkUnreadPalmpayEmails, intervalMs);
 
     imapClient.on('error', (err) => {
@@ -68,8 +68,9 @@ async function startEmailListener() {
 const { dbService } = require('../db');
 
 /**
- * Checks for credit alert emails from PalmPay (searches recent emails to ensure
- * none are missed even if already opened on mobile or laptop)
+ * Checks for credit alert emails from PalmPay with ultra-fast two-stage fetching:
+ * Stage 1: Search unread or recent envelopes (5ms lightweight header check)
+ * Stage 2: Download full body ONLY if the email is confirmed to be an incoming PalmPay alert
  */
 async function checkUnreadPalmpayEmails() {
   if (isChecking || !imapClient || !imapClient.usable) return;
@@ -79,39 +80,36 @@ async function checkUnreadPalmpayEmails() {
     const lock = await imapClient.getMailboxLock('INBOX');
 
     try {
-      // Look back only recent minutes (default: 15 mins) to catch new alerts without reprocessing historical emails
-      const lookbackMinutes = config.imap.lookbackMinutes || 15;
-      const searchSince = new Date(Date.now() - lookbackMinutes * 60 * 1000);
-      const searchCriteria = { since: searchSince };
-      const messages = await imapClient.search(searchCriteria, { uid: true });
+      // 1. Search unread (unseen) messages first for instant response
+      let messages = await imapClient.search({ seen: false }, { uid: true });
+      
+      // Fallback: If no unread, search messages from the last lookback window (default 15 mins)
+      if (!messages || messages.length === 0) {
+        const lookbackMinutes = config.imap.lookbackMinutes || 15;
+        const searchSince = new Date(Date.now() - lookbackMinutes * 60 * 1000);
+        messages = await imapClient.search({ since: searchSince }, { uid: true });
+      }
 
       if (messages && messages.length > 0) {
-        // Process newest messages first
-        const orderedUids = messages.slice().reverse();
-        for (const uid of orderedUids) {
+        // Inspect only the latest 10 messages max to prevent looping over hundreds of past emails
+        const recentUids = messages.slice(-10).reverse();
+        for (const uid of recentUids) {
           try {
-            const messageData = await imapClient.fetchOne(String(uid), { source: true, envelope: true }, { uid: true });
-            if (!messageData || !messageData.source) continue;
+            // STAGE 1: Ultra-fast envelope fetch (downloads only headers, ~5ms)
+            const meta = await imapClient.fetchOne(String(uid), { envelope: true }, { uid: true });
+            if (!meta || !meta.envelope) continue;
 
-            const envelope = messageData.envelope || {};
-            const emailDate = envelope.date ? new Date(envelope.date) : new Date();
-
-            // Strict time filter: IMAP 'since' only checks date (not time).
-            // This ensures we never re-read emails sent before our lookback window.
-            if (emailDate < searchSince) {
-              continue;
-            }
-
+            const envelope = meta.envelope;
             const subject = envelope.subject || '';
             const subjectLower = subject.toLowerCase();
             const fromAddr = envelope.from?.[0]?.address || '';
             const messageId = envelope.messageId || `palmpay_${uid}_${envelope.date?.getTime()}`;
 
-            // 1. Skip if already processed in our database
+            // Quick skip if already processed in database
             const alreadyProcessed = await dbService.isEmailProcessed(messageId);
             if (alreadyProcessed) continue;
 
-            // 2. Reject outgoing / debit transfer receipts (money sent OUT of PalmPay)
+            // Reject outgoing transfers / debits / airtime
             if (
               subjectLower.includes('transfer successful') ||
               subjectLower.includes('sent a transfer') ||
@@ -122,13 +120,17 @@ async function checkUnreadPalmpayEmails() {
               continue;
             }
 
-            // 3. Filter strictly for incoming PalmPay credit transfers (money received INTO account)
+            // Check if this is an incoming PalmPay credit alert
             const isPalmpayCredit = 
               subjectLower.includes('receive transfer') || 
               subjectLower.includes('credit') ||
               (fromAddr.toLowerCase().includes('palmpay') && (subjectLower.includes('receive') || subjectLower.includes('transfer')));
 
             if (!isPalmpayCredit) continue;
+
+            // STAGE 2: Download full body ONLY for confirmed PalmPay credit alerts
+            const messageData = await imapClient.fetchOne(String(uid), { source: true }, { uid: true });
+            if (!messageData || !messageData.source) continue;
 
             console.log(`📬 [Email Listener] Found incoming PalmPay alert: "${subject}" from ${fromAddr}`);
 

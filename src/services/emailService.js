@@ -17,14 +17,14 @@ function getTransporter() {
     }
 
     transporter = nodemailer.createTransport({
-      service: config.email.service || 'gmail',
-      host: config.email.host || 'smtp.gmail.com',
-      port: config.email.port || 465,
-      secure: config.email.secure !== false,
+      service: 'gmail',
       auth: {
         user,
         pass
-      }
+      },
+      pool: true,
+      maxConnections: 3,
+      maxMessages: Infinity
     });
   }
   return transporter;
@@ -162,6 +162,12 @@ If you did not attempt this login, your Admin Password may be compromised.
       from: `"Control Center Security" <${sender}>`,
       to: recipient,
       subject,
+      priority: 'high',
+      headers: {
+        'X-Priority': '1 (Highest)',
+        'X-MSMail-Priority': 'High',
+        'Importance': 'High'
+      },
       text: textContent,
       html: htmlContent
     });

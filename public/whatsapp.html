@@ -243,8 +243,8 @@
   </div>
 
   <script>
-    const adminPin = localStorage.getItem('admin_pin');
-    if (!adminPin) {
+    const adminToken = localStorage.getItem('admin_token');
+    if (!adminToken) {
       window.location.href = '/admin';
     }
 
@@ -256,9 +256,13 @@
     async function pollStatus() {
       try {
         const res = await fetch('/api/whatsapp/status', {
-          headers: { 'x-admin-pin': adminPin }
+          headers: { 
+            'x-admin-token': adminToken,
+            'Authorization': `Bearer ${adminToken}`
+          }
         });
         if (res.status === 401) {
+          localStorage.removeItem('admin_token');
           window.location.href = '/admin';
           return;
         }
@@ -312,9 +316,13 @@
         const search = document.getElementById('logSearchInput').value.trim();
         const url = `/api/whatsapp/logs?limit=${currentLimit}&search=${encodeURIComponent(search)}`;
         const res = await fetch(url, {
-          headers: { 'x-admin-pin': adminPin }
+          headers: { 
+            'x-admin-token': adminToken,
+            'Authorization': `Bearer ${adminToken}`
+          }
         });
         if (res.status === 401) {
+          localStorage.removeItem('admin_token');
           window.location.href = '/admin';
           return;
         }
@@ -362,11 +370,13 @@
           method: 'POST',
           headers: { 
             'Content-Type': 'application/json',
-            'x-admin-pin': adminPin
+            'x-admin-token': adminToken,
+            'Authorization': `Bearer ${adminToken}`
           },
           body: JSON.stringify({ phone, message })
         });
         if (res.status === 401) {
+          localStorage.removeItem('admin_token');
           window.location.href = '/admin';
           return;
         }

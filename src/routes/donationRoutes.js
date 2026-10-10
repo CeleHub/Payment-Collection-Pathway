@@ -6,7 +6,6 @@ const { dbService, isPostgres } = require('../db');
 const { scheduleDelayedPledgeAlert, notifyAdminNewPledge, getBotInstance } = require('../services/telegramBot');
 const { dispatchAllConfirmations } = require('../services/notifier');
 const { processBankAlert } = require('../services/alertMatcher');
-const { sendAdminLoginOtp } = require('../services/emailService');
 
 /**
  * Bank Integrity Seal (HMAC-SHA256)
@@ -636,24 +635,11 @@ router.post('/admin/auth', async (req, res) => {
     lastResentAt: Date.now()
   });
 
-  const adminEmail = config.email?.adminEmail || 'okonzcelestine1@gmail.com';
-  const maskedEmail = maskEmail(adminEmail);
-
-  // Dispatch OTP via Email (Gmail SMTP)
-  sendAdminLoginOtp({
-    toEmail: adminEmail,
-    otpCode,
-    ip,
-    userAgent: req.headers['user-agent']
-  }).catch(err => {
-    console.error('⚠️ [Admin 2FA] Failed to deliver OTP email:', err.message);
-  });
-
-  // Dual-channel security: Push instant alert to Telegram Bot as well
+  // Dispatch OTP exclusively to Telegram Bot (instant, reliable, zero delay)
   try {
     const bot = getBotInstance();
     if (bot && config.telegram?.adminChatId) {
-      bot.sendMessage(config.telegram.adminChatId,
+      await bot.sendMessage(config.telegram.adminChatId,
         `🔐 *ADMIN TWO-FACTOR AUTHENTICATION*\n\n` +
         `Your 6-digit login verification code is:\n` +
         `👉 *${otpCode}*\n\n` +
@@ -661,18 +647,21 @@ router.post('/admin/auth', async (req, res) => {
         `⏱️ Valid for: 10 minutes\n\n` +
         `⚠️ _If you did not initiate this login, your Admin Password may be compromised!_`,
         { parse_mode: 'Markdown' }
-      ).catch(() => {});
+      );
     }
-  } catch (e) {}
+  } catch (err) {
+    console.error('⚠️ [Admin 2FA] Failed to deliver OTP to Telegram:', err.message);
+  }
 
-  await dbService.addSystemLog('admin', 'info', `Admin 2FA OTP dispatched to ${adminEmail} for IP ${ip}`);
+  await dbService.addSystemLog('admin', 'info', `Admin 2FA OTP dispatched to Telegram for IP ${ip}`);
 
   res.json({
     success: true,
     requireOtp: true,
     otpToken,
-    maskedEmail,
-    message: `A 6-digit verification code has been dispatched to ${maskedEmail}.`,
+    channel: 'telegram',
+    maskedEmail: 'Admin Telegram',
+    message: 'A 6-digit verification code has been dispatched to your Admin Telegram.',
     ...(process.env.NODE_ENV !== 'production' ? { testOtp: otpCode } : {})
   });
 });
@@ -785,17 +774,7 @@ router.post('/admin/resend-otp', async (req, res) => {
   entry.lastResentAt = Date.now();
   entry.attemptsLeft = 3;
 
-  const adminEmail = config.email?.adminEmail || 'okonzcelestine1@gmail.com';
-
-  sendAdminLoginOtp({
-    toEmail: adminEmail,
-    otpCode,
-    ip,
-    userAgent: req.headers['user-agent']
-  }).catch(err => {
-    console.error('⚠️ [Admin 2FA] Failed to deliver resent OTP email:', err.message);
-  });
-
+  // Dispatch new OTP exclusively to Telegram Bot (instant, reliable, zero delay)
   try {
     const bot = getBotInstance();
     if (bot && config.telegram?.adminChatId) {
@@ -809,9 +788,12 @@ router.post('/admin/resend-otp', async (req, res) => {
     }
   } catch (e) {}
 
+  await dbService.addSystemLog('admin', 'info', `New Admin 2FA OTP dispatched to Telegram for IP ${ip}`);
+
   res.json({
     success: true,
-    message: 'A new verification code has been dispatched.',
+    channel: 'telegram',
+    message: 'A new verification code has been dispatched to your Admin Telegram.',
     ...(process.env.NODE_ENV !== 'production' ? { testOtp: newOtpCode } : {})
   });
 });

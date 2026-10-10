@@ -82,14 +82,14 @@
         </form>
       </div>
 
-      <!-- STEP 2: EMAIL OTP VERIFICATION -->
+      <!-- STEP 2: TELEGRAM 2FA OTP VERIFICATION -->
       <div id="stepOtp" style="display: none;">
-        <div style="width: 52px; height: 52px; margin: 0 auto 16px; border-radius: var(--radius-sm); background: rgba(16, 185, 129, 0.15); display: flex; align-items: center; justify-content: center; border: 1px solid rgba(16, 185, 129, 0.3);">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--success);"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+        <div style="width: 52px; height: 52px; margin: 0 auto 16px; border-radius: var(--radius-sm); background: rgba(59, 130, 246, 0.15); display: flex; align-items: center; justify-content: center; border: 1px solid rgba(59, 130, 246, 0.3);">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary-accent);"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
         </div>
         <h2 style="font-size: 21px; font-weight: 800; letter-spacing: -0.025em; color: var(--text-main); margin-bottom: 6px;">Two-Factor Verification</h2>
         <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px; line-height: 1.5;">
-          A 6-digit security code was sent to <strong id="maskedEmailDisplay" style="color: var(--text-main); font-family: monospace;">okonzcelestine1@gmail.com</strong> and your Telegram Bot.
+          A 6-digit security code was dispatched to your <strong id="maskedEmailDisplay" style="color: var(--text-main); font-family: monospace;">Admin Telegram</strong>.
         </p>
         <form id="otpForm">
           <input type="text" id="otpInput" class="pin-input" placeholder="••••••" maxlength="6" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" required style="letter-spacing: 8px;">

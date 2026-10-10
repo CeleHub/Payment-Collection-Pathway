@@ -1032,7 +1032,7 @@ function setupEventListeners() {
         const data = await res.json();
         if (res.ok && data.success) {
           startOtpTimer(600);
-          alert('A fresh verification code has been dispatched to your email and Telegram.');
+          alert('A fresh verification code has been dispatched to your Admin Telegram.');
         } else {
           alert(data.error || 'Failed to resend code.');
         }
