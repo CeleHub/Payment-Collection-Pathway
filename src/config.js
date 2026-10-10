@@ -40,6 +40,7 @@ module.exports = {
     port: parseInt(process.env.IMAP_PORT || '993', 10),
     secure: process.env.IMAP_SECURE !== 'false',
     user: process.env.IMAP_USER || '',
+    pass: process.env.IMAP_PASS || '',
     pollIntervalSeconds: parseInt(process.env.IMAP_POLL_INTERVAL || '5', 10),
     lookbackMinutes: parseInt(process.env.IMAP_LOOKBACK_MINUTES || '60', 10)
   },

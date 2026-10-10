@@ -68,9 +68,8 @@ async function startEmailListener() {
 const { dbService } = require('../db');
 
 /**
- * Checks for credit alert emails from PalmPay with ultra-fast two-stage fetching:
- * Stage 1: Bulk stream envelopes for all messages in the 60-minute window (lightweight headers only)
- * Stage 2: Download full body on-demand ONLY if the email is confirmed to be an unprocessed PalmPay alert
+ * Checks for credit alert emails from PalmPay (searches recent emails to ensure
+ * none are missed even if already opened on mobile or laptop)
  */
 async function checkUnreadPalmpayEmails() {
   if (isChecking || !imapClient || !imapClient.usable) return;
@@ -80,88 +79,76 @@ async function checkUnreadPalmpayEmails() {
     const lock = await imapClient.getMailboxLock('INBOX');
 
     try {
-      // 1. Search for unread messages first (immediate priority)
-      const unreadUids = (await imapClient.search({ seen: false }, { uid: true })) || [];
-
-      // 2. Search for any messages within the lookback window (default 60 mins)
+      // Look back only recent minutes (default: 60 mins) to catch new alerts without reprocessing historical emails
       const lookbackMinutes = config.imap.lookbackMinutes || 60;
-      const cutoffTime = new Date(Date.now() - lookbackMinutes * 60 * 1000);
-      const sinceUids = (await imapClient.search({ since: cutoffTime }, { uid: true })) || [];
+      const searchSince = new Date(Date.now() - lookbackMinutes * 60 * 1000);
+      const searchCriteria = { since: searchSince };
+      const messages = await imapClient.search(searchCriteria, { uid: true });
 
-      // Combine and deduplicate UIDs, ordered NEWEST first so recent transfers process immediately
-      const allUids = Array.from(new Set([...unreadUids, ...sinceUids].map(Number))).sort((a, b) => b - a);
+      if (messages && messages.length > 0) {
+        // Process newest messages first
+        const orderedUids = messages.slice().reverse();
+        for (const uid of orderedUids) {
+          try {
+            const messageData = await imapClient.fetchOne(String(uid), { source: true, envelope: true }, { uid: true });
+            if (!messageData || !messageData.source) continue;
 
-      if (allUids.length === 0) {
-        return;
-      }
+            const envelope = messageData.envelope || {};
+            const emailDate = envelope.date ? new Date(envelope.date) : new Date();
 
-      for (const uid of allUids) {
-        try {
-          // STAGE 1: Ultra-fast envelope fetch (downloads only headers, ~5ms)
-          const meta = await imapClient.fetchOne(String(uid), { envelope: true }, { uid: true });
-          if (!meta || !meta.envelope) continue;
+            // Strict time filter: IMAP 'since' only checks date (not time).
+            // This ensures we never re-read emails sent before our lookback window.
+            if (emailDate < searchSince) {
+              continue;
+            }
 
-          const envelope = meta.envelope;
-          const emailDate = envelope.date ? new Date(envelope.date) : new Date();
+            const subject = envelope.subject || '';
+            const subjectLower = subject.toLowerCase();
+            const fromAddr = envelope.from?.[0]?.address || '';
+            const messageId = envelope.messageId || `palmpay_${uid}_${envelope.date?.getTime()}`;
 
-          // Time filter: If it's already read and older than our lookback cutoff, skip
-          if (emailDate < cutoffTime && !unreadUids.includes(uid)) {
-            continue;
+            // 1. Skip if already processed in our database
+            const alreadyProcessed = await dbService.isEmailProcessed(messageId);
+            if (alreadyProcessed) continue;
+
+            // 2. Reject outgoing / debit transfer receipts (money sent OUT of PalmPay)
+            if (
+              subjectLower.includes('transfer successful') ||
+              subjectLower.includes('sent a transfer') ||
+              subjectLower.includes('debit') ||
+              subjectLower.includes('airtime') ||
+              subjectLower.includes('bill')
+            ) {
+              continue;
+            }
+
+            // 3. Filter strictly for incoming PalmPay credit transfers (money received INTO account)
+            const isPalmpayCredit = 
+              subjectLower.includes('receive transfer') || 
+              subjectLower.includes('credit') ||
+              (fromAddr.toLowerCase().includes('palmpay') && (subjectLower.includes('receive') || subjectLower.includes('transfer')));
+
+            if (!isPalmpayCredit) continue;
+
+            console.log(`📬 [Email Listener] Found incoming PalmPay alert: "${subject}" from ${fromAddr}`);
+
+            // Parse full email body (handles text & HTML)
+            const parsedEmail = await simpleParser(messageData.source);
+            const emailContent = `Subject: ${parsedEmail.subject}\n\n${parsedEmail.text || ''}\n\n${parsedEmail.html || ''}`;
+
+            // Process via AlertMatcher regex
+            const matchResult = await processBankAlert(emailContent);
+
+            if (matchResult.matched) {
+              console.log(`🎉 [Email Listener] Successfully auto-reconciled: ${matchResult.reference}!`);
+              await dbService.markEmailProcessed(messageId);
+              await dbService.addSystemLog('email-listener', 'info', `Auto-reconciled ${matchResult.reference} via PalmPay alert ("${subject}")`);
+              await imapClient.messageFlagsAdd({ uid }, ['\\Seen']);
+            }
+
+          } catch (msgErr) {
+            console.error(`[Email Listener] Error processing email UID ${uid}:`, msgErr.message);
           }
-
-          const messageId = envelope.messageId || `palmpay_${uid}_${emailDate.getTime()}`;
-
-          // Quick skip if already verified and recorded in our database
-          const alreadyProcessed = await dbService.isEmailProcessed(messageId);
-          if (alreadyProcessed) continue;
-
-          const subject = envelope.subject || '';
-          const subjectLower = subject.toLowerCase();
-          const fromAddr = envelope.from?.[0]?.address || '';
-
-          // Reject outgoing transfers / debits / airtime
-          if (
-            subjectLower.includes('transfer successful') ||
-            subjectLower.includes('sent a transfer') ||
-            subjectLower.includes('debit') ||
-            subjectLower.includes('airtime') ||
-            subjectLower.includes('bill')
-          ) {
-            continue;
-          }
-
-          // Check if this is an incoming PalmPay credit alert
-          const isPalmpayCredit = 
-            subjectLower.includes('receive transfer') || 
-            subjectLower.includes('credit') ||
-            (fromAddr.toLowerCase().includes('palmpay') && (subjectLower.includes('receive') || subjectLower.includes('transfer')));
-
-          if (!isPalmpayCredit) continue;
-
-          // STAGE 2: Download full body ONLY for confirmed PalmPay credit alerts
-          console.log(`📬 [Email Listener] Processing incoming PalmPay alert UID ${uid}: "${subject}" from ${fromAddr}`);
-          const messageData = await imapClient.fetchOne(String(uid), { source: true }, { uid: true });
-          if (!messageData || !messageData.source) continue;
-
-          // Parse full email body (handles text & HTML)
-          const parsedEmail = await simpleParser(messageData.source);
-          const emailContent = `Subject: ${parsedEmail.subject}\n\n${parsedEmail.text || ''}\n\n${parsedEmail.html || ''}`;
-
-          // Process via AlertMatcher regex
-          const matchResult = await processBankAlert(emailContent);
-
-          if (matchResult.matched) {
-            console.log(`🎉 [Email Listener] Successfully auto-reconciled: ${matchResult.reference}!`);
-            await dbService.markEmailProcessed(messageId);
-            await dbService.addSystemLog('email-listener', 'info', `Auto-reconciled ${matchResult.reference} via PalmPay alert ("${subject}")`);
-            await imapClient.messageFlagsAdd({ uid }, ['\\Seen']);
-          } else {
-            console.warn(`⚠️ [Email Listener] PalmPay alert UID ${uid} parsed but could not be matched:`, matchResult.reason);
-            await dbService.addSystemLog('email-listener', 'warn', `Unmatched alert UID ${uid}: ${matchResult.reason}`);
-          }
-
-        } catch (msgErr) {
-          console.error(`[Email Listener] Error processing email UID ${uid}:`, msgErr.message);
         }
       }
     } finally {
