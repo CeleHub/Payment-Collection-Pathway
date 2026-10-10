@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+  <title>How It Works - Donation & Tribute for Jafino</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="alternate icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.88em' font-size='85' text-anchor='middle' x='50'>🕊️</text></svg>">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <style>
+    .step-card {
+      background: var(--bg-surface);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 24px 22px;
+      margin-bottom: 20px;
+      box-shadow: var(--shadow-sm);
+      position: relative;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .step-card:hover {
+      border-color: rgba(96, 165, 250, 0.4);
+      transform: translateY(-2px);
+    }
+    .step-header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 12px;
+    }
+    .step-num {
+      width: 36px;
+      height: 36px;
+      border-radius: var(--radius-full);
+      background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35);
+    }
+    .step-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--text-main);
+      margin: 0;
+    }
+    .step-desc {
+      font-size: 14px;
+      color: var(--text-body);
+      line-height: 1.6;
+      margin: 0;
+      padding-left: 50px;
+    }
+    .highlight-box {
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 14px 16px;
+      margin-top: 12px;
+      font-size: 13.5px;
+    }
+    .faq-item {
+      background: rgba(15, 23, 42, 0.5);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 16px 18px;
+      margin-bottom: 14px;
+    }
+    .faq-q {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--text-main);
+      margin-bottom: 6px;
+    }
+    .faq-a {
+      font-size: 13.5px;
+      color: var(--text-body);
+      line-height: 1.55;
+      margin: 0;
+    }
+    @media (max-width: 480px) {
+      .step-desc {
+        padding-left: 0;
+        margin-top: 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container" style="max-width: 680px;">
+    <!-- Memorial Header -->
+    <header class="app-header">
+      <div class="badge-tag">
+        <span style="font-size: 15px; margin-right: 4px;">🕊️</span>
+        <span>Forever in our hearts</span>
+      </div>
+      <h1 class="app-title">How It Works</h1>
+      <p class="app-subtitle">
+        A simple step-by-step guide to donating and dedicating your tribute towards the burial of our friend and brother <strong>Jafino</strong>.
+      </p>
+    </header>
+
+    <!-- Top Action Buttons -->
+    <div style="display: flex; gap: 10px; justify-content: center; margin-bottom: 28px; flex-wrap: wrap;">
+      <a href="/donate" class="btn btn-primary" style="font-weight: 700; min-height: 44px; padding: 10px 22px;">
+        <span>+ Make a Donation</span>
+      </a>
+      <a href="/dashboard" class="btn btn-secondary" style="font-weight: 600; min-height: 44px; padding: 10px 22px;">
+        <span>View Records & Tributes</span>
+      </a>
+    </div>
+
+    <!-- Step 1 -->
+    <div class="step-card">
+      <div class="step-header">
+        <div class="step-num">1</div>
+        <h2 class="step-title">Fill the 30-Second Donor Form</h2>
+      </div>
+      <div class="step-desc">
+        Visit the donation page and enter just three details:
+        <ul style="margin: 8px 0 0 18px; padding: 0;">
+          <li><strong>First Name</strong> (e.g. Chukwudi)</li>
+          <li><strong>Last Name</strong> (e.g. Okafor)</li>
+          <li><strong>WhatsApp Phone Number</strong> (e.g. 08012345678)</li>
+        </ul>
+        <p style="margin-top: 8px; font-size: 12.5px; color: var(--text-muted);">
+          <em>Your WhatsApp number is strictly used to send you your automated payment confirmation receipt and your private tribute link.</em>
+        </p>
+      </div>
+    </div>
+
+    <!-- Step 2 -->
+    <div class="step-card">
+      <div class="step-header">
+        <div class="step-num">2</div>
+        <h2 class="step-title">Transfer via Your Mobile Bank App</h2>
+      </div>
+      <div class="step-desc">
+        Open your regular banking app (OPay, Kuda, GTBank, Zenith, Access, etc.) and transfer your chosen amount directly to the official account:
+        
+        <div class="highlight-box">
+          <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
+            <span style="color: var(--text-muted);">Bank Name:</span>
+            <strong style="color: #60a5fa;">PalmPay</strong>
+          </div>
+          <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
+            <span style="color: var(--text-muted);">Account Number:</span>
+            <strong style="color: #fff; font-family: var(--font-mono); font-size: 15px; letter-spacing: 0.05em;">9122651327</strong>
+          </div>
+          <div style="display: flex; justify-content: space-between;">
+            <span style="color: var(--text-muted);">Account Name:</span>
+            <strong style="color: var(--text-main);">SOMTOCHUKWU CELESTINE OKONKWO</strong>
+          </div>
+        </div>
+
+        <p style="margin-top: 10px; color: #34d399; font-size: 13px; font-weight: 600;">
+          ✓ You do NOT need to copy or paste any special reference code. Simply make your transfer to the PalmPay account above.
+        </p>
+      </div>
+    </div>
+
+    <!-- Step 3 -->
+    <div class="step-card">
+      <div class="step-header">
+        <div class="step-num">3</div>
+        <h2 class="step-title">Instant Automated Confirmation</h2>
+      </div>
+      <div class="step-desc">
+        There is no need to manually upload receipts or wait for manual checks. Once the transfer hits the receiving account, our system automatically picks up the bank alert, matches your transfer in seconds, and updates the memorial fund.
+      </div>
+    </div>
+
+    <!-- Step 4 -->
+    <div class="step-card">
+      <div class="step-header">
+        <div class="step-num">4</div>
+        <h2 class="step-title">Receive Your Automated WhatsApp Message</h2>
+      </div>
+      <div class="step-desc">
+        You will receive an automated WhatsApp confirmation message directly on your phone. The message confirms your payment and contains your personal <strong>Magic Tribute Link</strong>.
+      </div>
+    </div>
+
+    <!-- Step 5 -->
+    <div class="step-card">
+      <div class="step-header">
+        <div class="step-num">5</div>
+        <h2 class="step-title">Dedicate Your Personal Tribute</h2>
+      </div>
+      <div class="step-desc">
+        Tap the link in your WhatsApp message to open your private tribute editor:
+        <ul style="margin: 8px 0 0 18px; padding: 0;">
+          <li><strong>Preferred Name / Nickname:</strong> Choose how you want to be listed on the public board (e.g. your preferred name, a nickname, or something you're well known for).</li>
+          <li><strong>Final Words to Jafino:</strong> Write your heartfelt tribute, memory, or condolence message.</li>
+        </ul>
+        <p style="margin-top: 8px;">
+          Tap <strong>"Publish Tribute to Live Board"</strong> to publish your message instantly.
+        </p>
+      </div>
+    </div>
+
+    <!-- Step 6 -->
+    <div class="step-card">
+      <div class="step-header">
+        <div class="step-num">6</div>
+        <h2 class="step-title">Live Public Records Board</h2>
+      </div>
+      <div class="step-desc">
+        Anyone can view the transparent public records board at any time to see the total funds raised and read the heartfelt tributes written for our friend and brother Jafino.
+      </div>
+    </div>
+
+    <!-- Frequently Asked Questions -->
+    <div style="margin-top: 36px; margin-bottom: 24px;">
+      <h3 style="font-size: 18px; font-weight: 800; color: var(--text-main); margin-bottom: 16px;">
+        Frequently Asked Questions
+      </h3>
+
+      <div class="faq-item">
+        <div class="faq-q">❓ What if I transferred money directly without filling the form?</div>
+        <div class="faq-a">
+          Our system still automatically captures your bank transfer, logs your bank sender name and amount, and publishes it on the records board so your contribution is never lost. The admin can then link your WhatsApp number so you receive your tribute link. However, filling the 3-field form first is recommended for the fastest automated confirmation.
+        </div>
+      </div>
+
+      <div class="faq-item">
+        <div class="faq-q">❓ Can I donate more later?</div>
+        <div class="faq-a">
+          Yes! You are at liberty to donate more whenever you wish. Any additional transfers will automatically merge into your existing total on the records table without creating duplicate rows.
+        </div>
+      </div>
+
+      <div class="faq-item">
+        <div class="faq-q">❓ What if I transferred money and my record is not on the board?</div>
+        <div class="faq-a">
+          Due to occasional bank network delays, an alert may take a short moment to deliver. If your transfer has not appeared after a short while, kindly post a message in the <strong>WhatsApp group</strong> along with your <strong>transfer receipt / debit evidence</strong>. The administrators will confirm and reconcile it immediately.
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Action Button -->
+    <div style="text-align: center; margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--border);">
+      <a href="/donate" class="btn btn-primary" style="font-weight: 700; width: 100%; max-width: 380px; margin: 0 auto 12px; display: inline-flex;">
+        <span>+ Proceed to Donation Form</span>
+      </a>
+      <div class="nav-links" style="margin-top: 16px;">
+        <a href="/donate">Donation Form</a>
+        <span>&bull;</span>
+        <a href="/dashboard">View Records Table</a>
+        <span>&bull;</span>
+        <a href="/how-it-works" style="color: #60a5fa;">How It Works</a>
+      </div>
+    </div>
+  </div>
+
+</body>
+</html>
+
