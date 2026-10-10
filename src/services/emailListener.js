@@ -79,9 +79,9 @@ async function checkUnreadPalmpayEmails() {
     const lock = await imapClient.getMailboxLock('INBOX');
 
     try {
-      // Look back 48 hours so we never miss an alert even if the user opened it
-      const twoDaysAgo = new Date(Date.now() - 48 * 60 * 60 * 1000);
-      const searchCriteria = { since: twoDaysAgo };
+      // Look back 60 minutes so we catch recent alerts without digging into days of personal banking history
+      const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+      const searchCriteria = { since: oneHourAgo };
       const messages = await imapClient.search(searchCriteria, { uid: true });
 
       if (messages && messages.length > 0) {
@@ -92,6 +92,7 @@ async function checkUnreadPalmpayEmails() {
 
             const envelope = messageData.envelope || {};
             const subject = envelope.subject || '';
+            const subjectLower = subject.toLowerCase();
             const fromAddr = envelope.from?.[0]?.address || '';
             const messageId = envelope.messageId || `palmpay_${uid}_${envelope.date?.getTime()}`;
 
@@ -99,16 +100,26 @@ async function checkUnreadPalmpayEmails() {
             const alreadyProcessed = await dbService.isEmailProcessed(messageId);
             if (alreadyProcessed) continue;
 
-            // 2. Filter for PalmPay alerts
-            const isPalmpay = 
-              fromAddr.toLowerCase().includes('palmpay') || 
-              subject.toLowerCase().includes('palmpay') || 
-              subject.toLowerCase().includes('receive transfer') ||
-              subject.toLowerCase().includes('credit');
+            // 2. Reject outgoing / debit transfer receipts (money sent OUT of PalmPay)
+            if (
+              subjectLower.includes('transfer successful') ||
+              subjectLower.includes('sent a transfer') ||
+              subjectLower.includes('debit') ||
+              subjectLower.includes('airtime') ||
+              subjectLower.includes('bill')
+            ) {
+              continue;
+            }
 
-            if (!isPalmpay) continue;
+            // 3. Filter strictly for incoming PalmPay credit transfers (money received INTO account)
+            const isPalmpayCredit = 
+              subjectLower.includes('receive transfer') || 
+              subjectLower.includes('credit') ||
+              (fromAddr.toLowerCase().includes('palmpay') && (subjectLower.includes('receive') || subjectLower.includes('transfer')));
 
-            console.log(`📬 [Email Listener] Found PalmPay alert email: "${subject}" from ${fromAddr}`);
+            if (!isPalmpayCredit) continue;
+
+            console.log(`📬 [Email Listener] Found incoming PalmPay alert: "${subject}" from ${fromAddr}`);
 
             // Parse full email body (handles text & HTML)
             const parsedEmail = await simpleParser(messageData.source);

@@ -12,6 +12,12 @@ async function processBankAlert(rawPayload) {
   const text = rawText.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/\s+/g, ' ');
   console.log(`[AlertMatcher] Processing incoming bank alert payload (cleaned length: ${text.length})...`);
 
+  // Ignore outgoing debit receipts (money sent OUT of PalmPay)
+  if (/Transfer Successful|successfully sent a transfer|successfully transferred|Airtime Purchase/i.test(text)) {
+    console.log('ℹ️ [AlertMatcher] Ignored outgoing debit transfer receipt (not an incoming payment).');
+    return { matched: false, reason: 'Ignored debit alert (outgoing transfer)' };
+  }
+
   // 1. Look for reference code pattern: DON-XXXX
   const refMatch = text.match(/DON-[A-Z0-9]{4}/i);
   let matchedRef = refMatch ? refMatch[0].toUpperCase() : null;
@@ -26,12 +32,15 @@ async function processBankAlert(rawPayload) {
     detectedAmount = parseFloat(amountMatch[1].replace(/,/g, ''));
   }
 
-  // 3. Extract sender name (e.g., "Sender: MARIAM OMOWUNMI ADEPOJU" from PalmPay email)
+  // 3. Extract sender name (e.g., "Sender: SOMTOCHUKWU CELESTINE OKONKWO" from PalmPay email)
   let detectedSender = null;
-  const senderMatch = text.match(/Sender:\s*([A-Za-z\s]+?)(?:OPay|PalmPay|Kuda|Access|GTBank|\d{3}\*{4}\d{3}|Received Amount|Date\/Time|$|\n|\r)/i)
-    || text.match(/from\s+([A-Za-z\s]+?)(?:to|\.|\n|\r|Balance)/i);
+  const senderMatch = text.match(/Sender:\s*([A-Za-z\s]+?)(?:\s*(?:OPay|PalmPay|Kuda|Access|GTBank|Zenith|UBA|First\s*Bank|Moniepoint|Wema|Fidelity|Sterling|Union|FCMB|Standard\s*Chartered|[A-Za-z]+\s*Bank|\b[A-Za-z]+\s*\|\s*\d{3}\*{4}\d{3}|\d{3}\*{4}\d{3}|Received Amount|Date\/Time|$|\n|\r))/i)
+    || text.match(/Sender:\s*([A-Za-z\s]{3,60})/i)
+    || text.match(/Transfer from\s+([A-Za-z\s]+?)(?:to|\.|\n|\r|Balance|Session|$)/i)
+    || text.match(/from\s+([A-Za-z\s]+?)(?:to|\.|\n|\r|Balance|Session|$)/i);
   if (senderMatch) {
     detectedSender = senderMatch[1].trim().replace(/\s+/g, ' ');
+    detectedSender = detectedSender.replace(/\s+(OPay|PalmPay|Kuda|Bank|Moniepoint)$/i, '').trim();
   }
 
   // 4. Extract Session ID or Transaction ID
@@ -224,7 +233,13 @@ async function processBankAlert(rawPayload) {
   }
 
   // Tier 4: Auto-Record Direct Transfer to Database & Live Dashboard
-  if (detectedAmount) {
+  const isIncomingCredit = 
+    /received a transfer/i.test(text) || 
+    /Received Amount/i.test(text) || 
+    /Credit To/i.test(text) ||
+    /Receive Transfer/i.test(text);
+
+  if (detectedAmount && isIncomingCredit) {
     console.log(`⚡ [AlertMatcher:Tier 4] No matching pending pledge. Auto-creating direct verified donation for "${detectedSender || 'Bank Donor'}" (₦${detectedAmount})...`);
 
     const directRecord = await dbService.createDirectVerifiedDonation({
