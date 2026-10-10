@@ -272,7 +272,7 @@ function renderPendingTable() {
             <button class="btn-xs btn-verify" onclick="openVerifyModal('${item.reference_code}', '${escapeHtml(item.sender_bank_name || '')}', ${item.amount || 0})">
               Force Verify
             </button>
-            <button class="btn-xs btn-danger-xs" onclick="deleteRecord('${item.reference_code}')">
+            <button class="btn-xs btn-danger-xs" onclick="openDeleteModal('${item.reference_code}', '${escapeHtml(item.sender_bank_name || '')}', 0)">
               Cancel
             </button>
           </div>
@@ -317,7 +317,7 @@ function renderUnlinkedTable() {
             <button class="btn-xs btn-personal" onclick="openPersonalModal('${item.reference_code}', '${escapeHtml(item.sender_bank_name || '')}', ${item.amount || 0})">
               Personal Transfer
             </button>
-            <button class="btn-xs btn-danger-xs" onclick="deleteRecord('${item.reference_code}')">
+            <button class="btn-xs btn-danger-xs" onclick="openDeleteModal('${item.reference_code}', '${escapeHtml(item.sender_bank_name || '')}', ${item.amount || 0})">
               Delete
             </button>
           </div>
@@ -372,7 +372,7 @@ function renderVerifiedTable() {
             <button class="btn-xs btn-personal" onclick="openPersonalModal('${item.reference_code}', '${escapeHtml(item.sender_bank_name || '')}', ${item.amount || 0})">
               Exclude (Personal)
             </button>
-            <button class="btn-xs btn-danger-xs" onclick="deleteRecord('${item.reference_code}')">
+            <button class="btn-xs btn-danger-xs" onclick="openDeleteModal('${item.reference_code}', '${escapeHtml(item.sender_bank_name || '')}', ${item.amount || 0})">
               Delete
             </button>
           </div>
@@ -418,7 +418,7 @@ function renderPersonalTable() {
             <button class="btn-xs btn-restore" onclick="restorePersonalRecord('${item.reference_code}')">
               Restore as Donation
             </button>
-            <button class="btn-xs btn-danger-xs" onclick="deleteRecord('${item.reference_code}')">
+            <button class="btn-xs btn-danger-xs" onclick="openDeleteModal('${item.reference_code}', '${escapeHtml(item.sender_bank_name || '')}', ${item.amount || 0})">
               Delete
             </button>
           </div>
@@ -641,7 +641,9 @@ document.getElementById('phoneForm').addEventListener('submit', async (e) => {
 function openPersonalModal(ref, name, currentAmount) {
   const sym = currentData.currencySymbol || '₦';
   document.getElementById('personalRef').value = ref;
-  document.getElementById('personalModalSubtitle').textContent = `Transaction ${ref} (${name || 'Bank Alert'}) for ${sym}${formatNumber(currentAmount)}. Marking as personal immediately deducts it from the total raised and hides it from public records.`;
+  document.getElementById('personalTargetRef').textContent = ref;
+  document.getElementById('personalTargetName').textContent = name || 'Anonymous Bank Sender';
+  document.getElementById('personalTargetAmount').textContent = currentAmount ? `${sym}${formatNumber(currentAmount)}` : `${sym}0.00`;
   document.getElementById('personalReason').value = 'Personal non-donation transfer from account owner';
   document.getElementById('personalModal').style.display = 'flex';
   document.getElementById('personalReason').focus();
@@ -733,28 +735,53 @@ async function resendWhatsApp(ref) {
   }
 }
 
-// Delete Record
-async function deleteRecord(ref) {
-  if (!confirm(`Are you sure you want to permanently delete record ${ref}? This cannot be undone.`)) return;
+// Delete Record Confirmation Modal & Handlers
+function openDeleteModal(ref, name, amount) {
+  const sym = currentData.currencySymbol || '₦';
+  document.getElementById('deleteRef').value = ref;
+  document.getElementById('deleteTargetRef').textContent = ref;
+  document.getElementById('deleteTargetName').textContent = name || 'Anonymous';
+  document.getElementById('deleteTargetAmount').textContent = amount ? `${sym}${formatNumber(amount)}` : 'Pending (No amount yet)';
+  document.getElementById('deleteModal').style.display = 'flex';
+}
+
+function deleteRecord(ref, name, amount) {
+  openDeleteModal(ref, name, amount);
+}
+
+document.getElementById('deleteForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const ref = document.getElementById('deleteRef').value;
+  const btn = document.getElementById('btnConfirmDelete');
+
+  btn.disabled = true;
+  btn.textContent = 'Deleting...';
 
   try {
     const pin = localStorage.getItem('admin_pin');
+    const token = localStorage.getItem('admin_token');
     const res = await fetch(`/api/admin/donation/${ref}`, {
       method: 'DELETE',
-      headers: { 'x-admin-pin': pin }
+      headers: {
+        'x-admin-pin': pin || '',
+        'x-admin-token': token || ''
+      }
     });
     const result = await res.json();
 
     if (result.success) {
-      alert(result.message);
+      closeModal('deleteModal');
       await fetchAdminOverview();
     } else {
       alert(`Error: ${result.error}`);
     }
   } catch (err) {
     alert(`Request failed: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Permanently Delete';
   }
-}
+});
 
 // Export CSV of Verified Donors
 function exportVerifiedCsv() {
@@ -861,6 +888,15 @@ function setupEventListeners() {
   document.getElementById('btnRefreshLogs').addEventListener('click', fetchLogs);
   document.getElementById('btnExportLogs').addEventListener('click', exportLogsTxt);
 
+  // Close modals on backdrop click
+  document.querySelectorAll('.modal-overlay').forEach(overlay => {
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) {
+        overlay.style.display = 'none';
+      }
+    });
+  });
+
   // Auto-refresh every 30 seconds
   setInterval(() => {
     if (adminApp.style.display !== 'none') {
@@ -904,6 +940,7 @@ function escapeHtml(str) {
   window.openLinkModal = openLinkModal;
   window.openPhoneModal = openPhoneModal;
   window.openPersonalModal = openPersonalModal;
+  window.openDeleteModal = openDeleteModal;
   window.restorePersonalRecord = restorePersonalRecord;
   window.resendWhatsApp = resendWhatsApp;
   window.deleteRecord = deleteRecord;
