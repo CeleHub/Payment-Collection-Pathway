@@ -126,15 +126,35 @@
         <h2 class="step-title">Fill the 30-Second Donor Form</h2>
       </div>
       <div class="step-desc">
-        Visit the donation page and enter just three details:
+        Visit the donation page and enter your details:
         <ul style="margin: 8px 0 0 18px; padding: 0;">
-          <li><strong>First Name</strong> (e.g. Chukwudi)</li>
-          <li><strong>Last Name</strong> (e.g. Okafor)</li>
-          <li><strong>WhatsApp Phone Number</strong> (e.g. 08012345678)</li>
+          <li><strong>First Name</strong> (Must match the first name on your bank account, e.g. Chukwudi)</li>
+          <li><strong>Last Name / Surname</strong> (Must match the surname on your bank account, e.g. Okafor)</li>
+          <li><strong>WhatsApp Phone Number</strong> (e.g. 08012345678 &mdash; used strictly to deliver your payment receipt and private link)</li>
+          <li><strong>Donate Anonymously (Optional)</strong> (Check this box if you want your legal name hidden on the public records board)</li>
         </ul>
-        <p style="margin-top: 8px; font-size: 12.5px; color: var(--text-muted);">
-          <em>Your WhatsApp number is strictly used to send you your automated payment confirmation receipt and your private donation link.</em>
-        </p>
+
+        <!-- Critical Bank Account Name Warning -->
+        <div style="margin-top: 14px; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); padding: 12px 14px; border-radius: var(--radius-sm); font-size: 13px; color: #fca5a5; line-height: 1.55;">
+          <strong>⚠️ CRITICAL: Use Your Exact Bank Account Names!</strong><br>
+          You <strong>must</strong> enter your first name and last name exactly as registered on the bank app you will use to make the transfer. Our automated reconciliation engine matches your incoming payment in real time against your bank account name. <strong>Failure to provide your exact bank name will cause the system to be unable to auto-confirm your payment</strong>, requiring manual administrative review.<br>
+          <span style="display: block; margin-top: 5px; color: #fecaca; font-size: 12px;">
+            💡 <em>Need a nickname or privacy? If you don't want your real bank name displayed publicly on the board, check "Donate Anonymously" below, or set a Preferred Display Name/Nickname in Step 5 using your private link! But this registration form MUST have your legal bank names.</em>
+          </span>
+        </div>
+
+        <!-- Strict Anonymity Rule Callout -->
+        <div style="margin-top: 10px; background: rgba(59, 130, 246, 0.12); border: 1px solid rgba(59, 130, 246, 0.35); padding: 12px 14px; border-radius: var(--radius-sm); font-size: 13px; color: #93c5fd; line-height: 1.55;">
+          <strong>🔒 Strict Anonymity Policy (Transfer Time Only):</strong><br>
+          Anonymity status can <strong>ONLY be chosen at transfer time</strong> when filling this initial form. Once submitted, your anonymity choice is <strong>permanently locked</strong>:
+          <ul style="margin: 5px 0 0 16px; padding: 0;">
+            <li>An anonymous donor <strong>cannot</strong> switch to non-anonymous.</li>
+            <li>A public (non-anonymous) donor <strong>cannot</strong> switch to anonymous.</li>
+          </ul>
+          <span style="display: block; margin-top: 4px; font-size: 12px; color: #bfdbfe;">
+            <em>Only the administrator reserves the right to toggle anonymity status from the admin console.</em>
+          </span>
+        </div>
       </div>
     </div>
 
@@ -231,9 +251,35 @@
       </h3>
 
       <div class="faq-item">
+        <div class="faq-q">❓ Why is it critical that the names match my bank account exactly?</div>
+        <div class="faq-a">
+          Our system is 100% automated. When you make a transfer, PalmPay generates an instant alert carrying your registered legal bank account name. The system matches this alert in real time with the First Name and Last Name you submitted on the form. If you use a nickname, alias, or different name on the form, <strong>the automated system will NOT be able to match or auto-confirm your transfer</strong>, and it will require manual administrator intervention to locate and link your payment.
+        </div>
+      </div>
+
+      <div class="faq-item">
         <div class="faq-q">❓ Can I donate anonymously so my real name is hidden?</div>
         <div class="faq-a">
-          Yes! When filling the 3-field donation form before making your transfer, simply tick the "Donate Anonymously" checkbox. Your real bank sender name will be completely hidden from the public records. Instead, you are assigned a guaranteed-unique tracking identifier like <strong>Anonymous User JAF-001</strong> so you can still track and verify your donation on the board. Note that anonymity must be selected when filling the form to protect your identity from the start, though the administrator reserves the right to toggle anonymity at any time.
+          Yes! When filling the donation form before making your transfer, simply tick the "Donate Anonymously" checkbox. Your real bank sender name will be completely hidden from the public records. Instead, you are assigned a guaranteed-unique tracking identifier like <strong>Anonymous User JAF-001</strong> so you can still track and verify your donation on the board without revealing your identity.
+        </div>
+      </div>
+
+      <div class="faq-item">
+        <div class="faq-q">❓ Can I change my anonymity status later?</div>
+        <div class="faq-a">
+          <strong>No.</strong> Anonymity can <strong>ONLY</strong> be chosen at transfer time when filling the donation form. Once submitted, your choice is permanently locked:
+          <ul style="margin: 6px 0 0 16px; padding: 0;">
+            <li>An <strong>anonymous</strong> donor cannot change to non-anonymous.</li>
+            <li>A <strong>public (non-anonymous)</strong> donor cannot change to anonymous.</li>
+          </ul>
+          <em>Only the administrator reserves the right to toggle a donor's anonymity status from the admin console upon verified request.</em>
+        </div>
+      </div>
+
+      <div class="faq-item">
+        <div class="faq-q">❓ Can I edit my personal words or nickname after publishing?</div>
+        <div class="faq-a">
+          Yes! You can edit your personal words and nickname at any time by using your private donation link sent to you via WhatsApp. Simply tap the link, make your changes, and re-publish. Your updated words will instantly reflect on the public records board.
         </div>
       </div>
 
@@ -254,7 +300,7 @@
       <div class="faq-item">
         <div class="faq-q">❓ What if I transferred money and my record is not on the board?</div>
         <div class="faq-a">
-          Due to occasional bank network delays, an alert may take a short moment to deliver. If your transfer has not appeared after a short while, kindly post a message in the <strong>WhatsApp group</strong> along with your <strong>transfer receipt / debit evidence</strong>. The administrators will confirm and reconcile it immediately.
+          Due to occasional bank network delays, an alert may take a short moment to deliver. If your transfer has not appeared after at least 30 minutes, kindly post a message in the <strong>WhatsApp group</strong> along with your <strong>transfer receipt / debit evidence</strong>. The administrators will confirm and reconcile it immediately.
         </div>
       </div>
     </div>

@@ -60,10 +60,11 @@ async function runTests() {
     // 1. Create a public donation pledge with is_anonymous = true
     console.log('\n--- Test 1: Creating Anonymous Pledge ---');
     const testLastName = `AnonTest_${Date.now()}`;
+    const testPhone = `080${Math.floor(10000000 + Math.random() * 90000000)}`;
     const pledgeRes = await request('POST', '/api/donations/pledge', {
       first_name: 'David',
       last_name: testLastName,
-      whatsapp_number: '08011223344',
+      whatsapp_number: testPhone,
       is_anonymous: true
     });
     console.log('Pledge response status:', pledgeRes.status, pledgeRes.body);
