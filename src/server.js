@@ -7,6 +7,22 @@ const { initTelegramBot } = require('./services/telegramBot');
 
 const app = express();
 
+// Security Hardening
+app.disable('x-powered-by');
+
+// Security Headers & Path Sanitization
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('X-XSS-Protection', '1; mode=block');
+
+  // Defense-in-depth: Block any direct probe for hidden or dot files (.env, .git, etc.)
+  if (req.path.includes('/.') || req.path.includes('..')) {
+    return res.status(404).send('Not Found');
+  }
+  next();
+});
+
 // Middlewares
 app.use(cors());
 app.use(express.json());

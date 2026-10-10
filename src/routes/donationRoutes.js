@@ -7,6 +7,17 @@ const { dispatchAllConfirmations } = require('../services/notifier');
 const { processBankAlert } = require('../services/alertMatcher');
 
 /**
+ * Admin PIN Authentication Middleware
+ */
+function requireAdminPin(req, res, next) {
+  const pin = req.headers['x-admin-pin'] || req.query.pin || req.body?.pin;
+  if (!pin || pin.toString().trim() !== (config.adminPin || '7788').toString().trim()) {
+    return res.status(401).json({ success: false, error: 'Unauthorized: Invalid Admin PIN' });
+  }
+  next();
+}
+
+/**
  * 1. Public Configuration Endpoint
  */
 router.get('/config', (req, res) => {
@@ -47,9 +58,8 @@ router.post(['/pledge', '/donations/pledge'], async (req, res) => {
     const cleanLast = last_name.trim();
     const cleanPhone = whatsapp_number.trim();
 
-    // Check if donor already has an existing verified record
+    // Check if donor already has an existing verified record by phone number (prevents name spoofing)
     const existing = await dbService.findVerifiedDonor({
-      sender_bank_name: `${cleanFirst} ${cleanLast}`,
       whatsapp_number: cleanPhone
     });
 
@@ -153,6 +163,16 @@ router.put(['/tribute/:ref', '/donations/tribute/:ref'], async (req, res) => {
     const ref = req.params.ref.toUpperCase();
     const { nickname, remark, final_words } = req.body;
 
+    if (nickname && typeof nickname === 'string' && nickname.trim().length > 100) {
+      return res.status(400).json({ error: 'Preferred name / nickname cannot exceed 100 characters.' });
+    }
+    if (final_words && typeof final_words === 'string' && final_words.trim().length > 2500) {
+      return res.status(400).json({ error: 'Final words cannot exceed 2,500 characters.' });
+    }
+    if (remark && typeof remark === 'string' && remark.trim().length > 250) {
+      return res.status(400).json({ error: 'Remark cannot exceed 250 characters.' });
+    }
+
     const donation = await dbService.getDonationByReference(ref);
     if (!donation) {
       return res.status(404).json({ error: 'Donation reference not found.' });
@@ -160,9 +180,9 @@ router.put(['/tribute/:ref', '/donations/tribute/:ref'], async (req, res) => {
 
     // Update ONLY mutable fields (sender_bank_name, amount, verified_at are untouched)
     const updated = await dbService.updateTributeDetails(ref, {
-      nickname: nickname || donation.nickname || donation.first_name,
-      remark: remark !== undefined ? remark : donation.remark,
-      final_words: final_words !== undefined ? final_words : donation.final_words
+      nickname: nickname !== undefined ? (nickname.trim() || donation.nickname || donation.first_name) : (donation.nickname || donation.first_name),
+      remark: remark !== undefined ? remark.trim() : donation.remark,
+      final_words: final_words !== undefined ? final_words.trim() : donation.final_words
     });
 
     res.json({
@@ -204,9 +224,9 @@ router.get(['/public', '/donations/public'], async (req, res) => {
 });
 
 /**
- * 4. Verification Endpoint (Admin or Dashboard Quick Verify)
+ * 4. Verification Endpoint (Protected by ADMIN_PIN)
  */
-router.post(['/verify/:ref', '/donations/verify/:ref'], async (req, res) => {
+router.post(['/verify/:ref', '/donations/verify/:ref'], requireAdminPin, async (req, res) => {
   try {
     const ref = req.params.ref.toUpperCase();
     const result = await dbService.verifyDonation(ref, 'Verified via API Endpoint');
@@ -255,11 +275,11 @@ router.post('/webhook/bank-alert', async (req, res) => {
 });
 
 /**
- * 6. WhatsApp Bridge Status & Diagnostic Endpoints
+ * 6. WhatsApp Bridge Status & Diagnostic Endpoints (Protected by ADMIN_PIN)
  */
 const { getWhatsAppStatus, sendBaileysMessage, initWhatsAppBridge, getPersistentLogs } = require('../services/whatsappService');
 
-router.get('/whatsapp/status', (req, res) => {
+router.get('/whatsapp/status', requireAdminPin, (req, res) => {
   try {
     const status = getWhatsAppStatus();
     res.json({
@@ -271,7 +291,7 @@ router.get('/whatsapp/status', (req, res) => {
   }
 });
 
-router.get('/whatsapp/logs', async (req, res) => {
+router.get('/whatsapp/logs', requireAdminPin, async (req, res) => {
   try {
     const limit = parseInt(req.query.limit || '100', 10);
     const offset = parseInt(req.query.offset || '0', 10);
@@ -287,7 +307,7 @@ router.get('/whatsapp/logs', async (req, res) => {
   }
 });
 
-router.get('/system/logs', async (req, res) => {
+router.get('/system/logs', requireAdminPin, async (req, res) => {
   try {
     const limit = parseInt(req.query.limit || '100', 10);
     const offset = parseInt(req.query.offset || '0', 10);
@@ -305,7 +325,7 @@ router.get('/system/logs', async (req, res) => {
   }
 });
 
-router.post('/whatsapp/test', async (req, res) => {
+router.post('/whatsapp/test', requireAdminPin, async (req, res) => {
   try {
     const { phone, message } = req.body;
     if (!phone) {
@@ -319,7 +339,7 @@ router.post('/whatsapp/test', async (req, res) => {
   }
 });
 
-router.post('/whatsapp/reconnect', async (req, res) => {
+router.post('/whatsapp/reconnect', requireAdminPin, async (req, res) => {
   try {
     await initWhatsAppBridge();
     res.json({ success: true, message: 'Reconnection triggered.' });
@@ -331,13 +351,6 @@ router.post('/whatsapp/reconnect', async (req, res) => {
 /**
  * 7. Admin Dashboard Endpoints (Protected by ADMIN_PIN)
  */
-function requireAdminPin(req, res, next) {
-  const pin = req.headers['x-admin-pin'] || req.query.pin || req.body?.pin;
-  if (!pin || pin.toString().trim() !== (config.adminPin || '7788').toString().trim()) {
-    return res.status(401).json({ success: false, error: 'Unauthorized: Invalid Admin PIN' });
-  }
-  next();
-}
 
 // Check PIN validity
 router.post('/admin/auth', (req, res) => {

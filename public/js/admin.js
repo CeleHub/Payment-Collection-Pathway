@@ -342,7 +342,10 @@ async function fetchLogs() {
     if (service) url += `&service=${encodeURIComponent(service)}`;
     if (search) url += `&search=${encodeURIComponent(search)}`;
 
-    const res = await fetch(url);
+    const pin = localStorage.getItem('admin_pin') || '';
+    const res = await fetch(url, {
+      headers: { 'x-admin-pin': pin }
+    });
     const json = await res.json();
 
     if (!json.success || !json.logs || json.logs.length === 0) {
@@ -619,7 +622,10 @@ async function exportLogsTxt() {
   if (service) url += `&service=${encodeURIComponent(service)}`;
 
   try {
-    const res = await fetch(url);
+    const pin = localStorage.getItem('admin_pin') || '';
+    const res = await fetch(url, {
+      headers: { 'x-admin-pin': pin }
+    });
     const json = await res.json();
     if (!json.success || !json.logs) return alert('Failed to export logs');
 
