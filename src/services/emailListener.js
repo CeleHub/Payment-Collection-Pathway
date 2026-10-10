@@ -80,36 +80,36 @@ async function checkUnreadPalmpayEmails() {
     const lock = await imapClient.getMailboxLock('INBOX');
 
     try {
-      // Configurable time-based lookback window (default: 60 minutes)
+      // 1. Search for unread messages first (immediate priority)
+      const unreadUids = (await imapClient.search({ seen: false }, { uid: true })) || [];
+
+      // 2. Search for any messages within the lookback window (default 60 mins)
       const lookbackMinutes = config.imap.lookbackMinutes || 60;
       const cutoffTime = new Date(Date.now() - lookbackMinutes * 60 * 1000);
-
-      // Search for all unread messages AND all messages received since the cutoff window
-      const unreadUids = (await imapClient.search({ seen: false }, { uid: true })) || [];
       const sinceUids = (await imapClient.search({ since: cutoffTime }, { uid: true })) || [];
 
-      const unreadSet = new Set((unreadUids || []).map(Number));
-      // Combine all UIDs, de-duplicated and sorted ascending for standard IMAP batch fetch
-      const allUids = Array.from(new Set([...unreadUids, ...sinceUids].map(Number))).sort((a, b) => a - b);
+      // Combine and deduplicate UIDs, ordered NEWEST first so recent transfers process immediately
+      const allUids = Array.from(new Set([...unreadUids, ...sinceUids].map(Number))).sort((a, b) => b - a);
 
-      if (allUids.length > 0) {
-        // STAGE 1: Bulk Envelope Fetching (streams lightweight headers for ALL candidates in one network call)
-        const alertsToProcess = [];
+      if (allUids.length === 0) {
+        return;
+      }
 
-        for await (const message of imapClient.fetch(allUids, { envelope: true }, { uid: true })) {
-          if (!message || !message.envelope) continue;
+      for (const uid of allUids) {
+        try {
+          // STAGE 1: Ultra-fast envelope fetch (downloads only headers, ~5ms)
+          const meta = await imapClient.fetchOne(String(uid), { envelope: true }, { uid: true });
+          if (!meta || !meta.envelope) continue;
 
-          const envelope = message.envelope;
+          const envelope = meta.envelope;
           const emailDate = envelope.date ? new Date(envelope.date) : new Date();
 
-          // Time filter: Must be within the configured lookback window (or explicitly unread)
-          const isWithinWindow = emailDate >= cutoffTime;
-          const isUnread = unreadSet.has(Number(message.uid));
-          if (!isWithinWindow && !isUnread) {
+          // Time filter: If it's already read and older than our lookback cutoff, skip
+          if (emailDate < cutoffTime && !unreadUids.includes(uid)) {
             continue;
           }
 
-          const messageId = envelope.messageId || `palmpay_${message.uid}_${emailDate.getTime()}`;
+          const messageId = envelope.messageId || `palmpay_${uid}_${emailDate.getTime()}`;
 
           // Quick skip if already verified and recorded in our database
           const alreadyProcessed = await dbService.isEmailProcessed(messageId);
@@ -138,37 +138,30 @@ async function checkUnreadPalmpayEmails() {
 
           if (!isPalmpayCredit) continue;
 
-          alertsToProcess.push({
-            uid: message.uid,
-            messageId,
-            subject,
-            fromAddr
-          });
-        }
+          // STAGE 2: Download full body ONLY for confirmed PalmPay credit alerts
+          console.log(`📬 [Email Listener] Processing incoming PalmPay alert UID ${uid}: "${subject}" from ${fromAddr}`);
+          const messageData = await imapClient.fetchOne(String(uid), { source: true }, { uid: true });
+          if (!messageData || !messageData.source) continue;
 
-        // STAGE 2: Download full body on-demand ONLY for confirmed, unprocessed PalmPay alerts
-        for (const alert of alertsToProcess) {
-          try {
-            const messageData = await imapClient.fetchOne(String(alert.uid), { source: true }, { uid: true });
-            if (!messageData || !messageData.source) continue;
+          // Parse full email body (handles text & HTML)
+          const parsedEmail = await simpleParser(messageData.source);
+          const emailContent = `Subject: ${parsedEmail.subject}\n\n${parsedEmail.text || ''}\n\n${parsedEmail.html || ''}`;
 
-            console.log(`📬 [Email Listener] Found incoming PalmPay alert: "${alert.subject}" from ${alert.fromAddr}`);
+          // Process via AlertMatcher regex
+          const matchResult = await processBankAlert(emailContent);
 
-            // Parse full email body (handles text & HTML)
-            const parsedEmail = await simpleParser(messageData.source);
-            const emailContent = `Subject: ${parsedEmail.subject}\n\n${parsedEmail.text || ''}\n\n${parsedEmail.html || ''}`;
-
-            // Process via AlertMatcher regex
-            const matchResult = await processBankAlert(emailContent);
-
-            if (matchResult.matched) {
-              console.log(`🎉 [Email Listener] Successfully auto-reconciled: ${matchResult.reference}!`);
-              await dbService.markEmailProcessed(alert.messageId);
-              await imapClient.messageFlagsAdd({ uid: alert.uid }, ['\\Seen']);
-            }
-          } catch (msgErr) {
-            console.error(`[Email Listener] Error processing email UID ${alert.uid}:`, msgErr.message);
+          if (matchResult.matched) {
+            console.log(`🎉 [Email Listener] Successfully auto-reconciled: ${matchResult.reference}!`);
+            await dbService.markEmailProcessed(messageId);
+            await dbService.addSystemLog('email-listener', 'info', `Auto-reconciled ${matchResult.reference} via PalmPay alert ("${subject}")`);
+            await imapClient.messageFlagsAdd({ uid }, ['\\Seen']);
+          } else {
+            console.warn(`⚠️ [Email Listener] PalmPay alert UID ${uid} parsed but could not be matched:`, matchResult.reason);
+            await dbService.addSystemLog('email-listener', 'warn', `Unmatched alert UID ${uid}: ${matchResult.reason}`);
           }
+
+        } catch (msgErr) {
+          console.error(`[Email Listener] Error processing email UID ${uid}:`, msgErr.message);
         }
       }
     } finally {
@@ -177,6 +170,9 @@ async function checkUnreadPalmpayEmails() {
 
   } catch (err) {
     console.error('[Email Listener] Error checking emails:', err.message);
+    try {
+      await dbService.addSystemLog('email-listener', 'error', `IMAP check error: ${err.message}`);
+    } catch (e) {}
   } finally {
     isChecking = false;
   }
