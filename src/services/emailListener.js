@@ -85,9 +85,11 @@ async function checkUnreadPalmpayEmails() {
       const messages = await imapClient.search(searchCriteria, { uid: true });
 
       if (messages && messages.length > 0) {
-        for (const uid of messages) {
+        // Process newest messages first
+        const orderedUids = messages.slice().reverse();
+        for (const uid of orderedUids) {
           try {
-            const messageData = await imapClient.fetchOne(uid, { source: true, envelope: true });
+            const messageData = await imapClient.fetchOne(String(uid), { source: true, envelope: true }, { uid: true });
             if (!messageData || !messageData.source) continue;
 
             const envelope = messageData.envelope || {};

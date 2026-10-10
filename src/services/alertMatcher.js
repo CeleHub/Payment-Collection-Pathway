@@ -96,8 +96,7 @@ async function processBankAlert(rawPayload) {
       });
       console.log(`✅ [AlertMatcher:Tier 1] Auto-verified donation ${matchedRef} for ${donation.sender_bank_name}!`);
       
-      const bot = getBotInstance();
-      dispatchAllConfirmations(result.record, bot);
+      dispatchAllConfirmations(result.record);
 
       return { matched: true, reference: matchedRef, status: 'verified', donation: result.record, tier: 1 };
     } else if (donation && donation.status === 'verified') {
@@ -208,8 +207,7 @@ async function processBankAlert(rawPayload) {
       });
       console.log(`✅ [AlertMatcher:Tier 2] Auto-verified by Name: ${matchedByName.reference_code} (${result.record.sender_bank_name}) with Amount ₦${detectedAmount}!`);
       
-      const bot = getBotInstance();
-      dispatchAllConfirmations(result.record, bot);
+      dispatchAllConfirmations(result.record);
 
       return { matched: true, reference: matchedByName.reference_code, status: 'verified', donation: result.record, tier: 2 };
     }
@@ -225,8 +223,7 @@ async function processBankAlert(rawPayload) {
       const result = await dbService.verifyDonation(candidate.reference_code, `Auto-matched single candidate by Amount (₦${detectedAmount}): ${text.substring(0, 150)}`);
       
       console.log(`✅ [AlertMatcher:Tier 3] Auto-matched single candidate by amount: ${candidate.reference_code}`);
-      const bot = getBotInstance();
-      dispatchAllConfirmations(result.record, bot);
+      dispatchAllConfirmations(result.record);
 
       return { matched: true, reference: candidate.reference_code, status: 'verified', donation: result.record, tier: 3 };
     }

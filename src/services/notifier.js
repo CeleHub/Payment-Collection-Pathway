@@ -5,7 +5,8 @@ const config = require('../config');
  * WhatsApp Confirmation Service
  * Sends the personalized tribute magic link (/tribute/:ref) to the donor's WhatsApp number.
  */
-async function sendWhatsAppConfirmation(donor, options = {}) {
+async function sendWhatsAppConfirmation(donor, rawOptions = {}) {
+  const options = (rawOptions && typeof rawOptions === 'object') ? rawOptions : {};
   let phone = donor.whatsapp_number;
   if (!phone) {
     console.log(`[Notifier:WhatsApp] Skipped: Donor ${donor.reference_code} provided no phone number.`);

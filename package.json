@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node test/test-flow.js"
+    "test": "node test/test-flow.js",
+    "db:reset": "node src/scripts/resetDb.js"
   },
   "keywords": [],
   "author": "",
