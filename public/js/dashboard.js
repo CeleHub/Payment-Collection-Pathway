@@ -26,7 +26,7 @@ async function fetchDashboardData() {
     if (honoreeEl) honoreeEl.textContent = 'Forever in our hearts';
 
     document.getElementById('pageTitle').textContent = `Donation towards the burial of our friend and brother ${currentHonoree}`;
-    document.getElementById('thFinalWords').innerHTML = `Final Words to <strong>${currentHonoree}</strong>`;
+    document.getElementById('thFinalWords').innerHTML = `Personal Words to <strong>${currentHonoree}</strong>`;
     document.title = `Donation towards the burial of our friend and brother ${currentHonoree}`;
 
     // Update Stats
@@ -67,7 +67,7 @@ function renderTable(donations) {
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--text-muted);"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
         </div>
         <strong style="display: block; font-size: 15px; color: var(--text-main); margin-bottom: 4px;">No Verified Donations Recorded Yet</strong>
-        <span style="font-size: 13px;">Be the first to make a tribute transfer and dedicate your message.</span>
+        <span style="font-size: 13px;">Be the first to make a donation transfer and dedicate your personal words.</span>
       </div>
     `;
 
@@ -91,6 +91,14 @@ function renderTable(donations) {
         minute: '2-digit'
       }) : 'Verified';
 
+      const isAnon = Boolean(item.is_anonymous);
+      const bankNameDisplay = isAnon
+        ? `<div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+             <span style="font-weight: 700; color: #93c5fd; font-size: 13.5px;">${escapeHtml(item.sender_bank_name)}</span>
+             <span class="pill" style="font-size: 10px; padding: 1px 6px; background: rgba(59, 130, 246, 0.2); border: 1px solid rgba(59, 130, 246, 0.4); color: #93c5fd;">🔒 Anonymous</span>
+           </div>`
+        : `<div style="font-weight: 700; color: var(--text-main); font-size: 13.5px;">${escapeHtml(item.sender_bank_name)}</div>`;
+
       const nicknameDisplay = item.nickname
         ? `<span style="font-weight: 600; color: #93c5fd; font-size: 13px; background: rgba(37, 99, 235, 0.15); padding: 2px 8px; border-radius: var(--radius-xs); border: 1px solid rgba(59, 130, 246, 0.3);">${escapeHtml(item.nickname)}</span>`
         : `<span style="color: var(--text-light); font-size: 13px;">—</span>`;
@@ -102,9 +110,7 @@ function renderTable(donations) {
       return `
         <tr>
           <td style="font-family: var(--font-mono); font-size: 12px; color: var(--text-light); font-weight: 600;">#${String(index + 1).padStart(2, '0')}</td>
-          <td>
-            <div style="font-weight: 700; color: var(--text-main); font-size: 13.5px;">${escapeHtml(item.sender_bank_name)}</div>
-          </td>
+          <td>${bankNameDisplay}</td>
           <td>${nicknameDisplay}</td>
           <td class="amount-cell">${formattedAmount}</td>
           <td>${finalWordsText}</td>
@@ -127,21 +133,31 @@ function renderTable(donations) {
         minute: '2-digit'
       }) : 'Verified';
 
-      const initials = (item.nickname || item.sender_bank_name || 'D')
-        .split(' ')
-        .filter(Boolean)
-        .map(n => n[0])
-        .join('')
-        .substring(0, 2)
-        .toUpperCase();
+      const isAnon = Boolean(item.is_anonymous);
+      const initials = isAnon
+        ? '🔒'
+        : (item.nickname || item.sender_bank_name || 'D')
+          .split(' ')
+          .filter(Boolean)
+          .map(n => n[0])
+          .join('')
+          .substring(0, 2)
+          .toUpperCase();
+
+      const bankNameMobile = isAnon
+        ? `<div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+             <span class="donor-bank-name" style="color: #93c5fd;">${escapeHtml(item.sender_bank_name)}</span>
+             <span class="pill" style="font-size: 9.5px; padding: 1px 5px; background: rgba(59, 130, 246, 0.2); border: 1px solid rgba(59, 130, 246, 0.4); color: #93c5fd;">🔒 Anonymous</span>
+           </div>`
+        : `<div class="donor-bank-name">${escapeHtml(item.sender_bank_name)}</div>`;
 
       return `
         <div class="mobile-tribute-card">
           <div class="mobile-card-top">
             <div class="donor-badge-group">
-              <div class="donor-avatar">${initials}</div>
+              <div class="donor-avatar" style="${isAnon ? 'background: rgba(30, 58, 138, 0.4); border-color: rgba(96, 165, 250, 0.4);' : ''}">${initials}</div>
               <div class="donor-names">
-                <div class="donor-bank-name">${escapeHtml(item.sender_bank_name)}</div>
+                ${bankNameMobile}
                 ${item.nickname ? `<div class="donor-nickname-tag">${escapeHtml(item.nickname)}</div>` : ''}
               </div>
             </div>

@@ -218,16 +218,19 @@ router.post(['/pledge', '/donations/pledge'], async (req, res) => {
     }
 
     // Create database entry with pending status
+    const is_anonymous = req.body.is_anonymous === true || req.body.is_anonymous === 'true' || req.body.is_anonymous === 1 || req.body.is_anonymous === '1';
+
     const record = await dbService.createDonation({
       first_name: cleanFirst,
       last_name: cleanLast,
       sender_bank_name: `${cleanFirst} ${cleanLast}`,
       nickname: '',
       whatsapp_number: cleanPhone,
-      preferred_channel: 'whatsapp'
+      preferred_channel: 'whatsapp',
+      is_anonymous
     });
 
-    await dbService.addSystemLog('pledge', 'info', `New pledge created: ${record.reference_code} (${cleanFirst} ${cleanLast})`);
+    await dbService.addSystemLog('pledge', 'info', `New pledge created: ${record.reference_code} (${cleanFirst} ${cleanLast}) [Anonymous: ${record.is_anonymous}]`);
 
     // Schedule delayed Telegram alert (30-minute grace period to prevent alert spam)
     scheduleDelayedPledgeAlert(record);
@@ -239,6 +242,8 @@ router.post(['/pledge', '/donations/pledge'], async (req, res) => {
         reference_code: record.reference_code,
         first_name: cleanFirst,
         last_name: cleanLast,
+        is_anonymous: record.is_anonymous,
+        anonymous_code: record.anonymous_code,
         bank: {
           ...config.bank,
           seal: getBankIntegritySeal()
@@ -276,7 +281,9 @@ router.get(['/tribute/:ref', '/donations/tribute/:ref'], async (req, res) => {
         status: donation.status,
         nickname: donation.nickname || donation.first_name, // MUTABLE
         remark: donation.remark || '',               // MUTABLE
-        final_words: donation.final_words || ''      // MUTABLE
+        final_words: donation.final_words || '',     // MUTABLE
+        is_anonymous: Boolean(donation.is_anonymous),
+        anonymous_code: donation.anonymous_code || null
       }
     });
   } catch (err) {
@@ -286,8 +293,8 @@ router.get(['/tribute/:ref', '/donations/tribute/:ref'], async (req, res) => {
 });
 
 /**
- * 4. Update Mutable Tribute Details (Nickname, Remark, Final Words)
- * Name, Amount, and Date remain strictly immutable.
+ * 4. Update Mutable Donor Details (Nickname, Remark, Final Words)
+ * Name, Amount, Date, and Anonymity setting remain strictly immutable.
  */
 router.put(['/tribute/:ref', '/donations/tribute/:ref'], async (req, res) => {
   try {
@@ -309,7 +316,7 @@ router.put(['/tribute/:ref', '/donations/tribute/:ref'], async (req, res) => {
       return res.status(404).json({ error: 'Donation reference not found.' });
     }
 
-    // Update ONLY mutable fields (sender_bank_name, amount, verified_at are untouched)
+    // Update ONLY mutable fields (sender_bank_name, amount, verified_at, and anonymity are untouched)
     const updated = await dbService.updateTributeDetails(ref, {
       nickname: nickname !== undefined ? (nickname.trim() || donation.nickname || donation.first_name) : (donation.nickname || donation.first_name),
       remark: remark !== undefined ? remark.trim() : donation.remark,
@@ -318,7 +325,7 @@ router.put(['/tribute/:ref', '/donations/tribute/:ref'], async (req, res) => {
 
     res.json({
       success: true,
-      message: 'Your tribute has been updated and published to the live board!',
+      message: 'Your words have been updated and published to the live board!',
       donation: updated
     });
   } catch (err) {
@@ -328,7 +335,7 @@ router.put(['/tribute/:ref', '/donations/tribute/:ref'], async (req, res) => {
 });
 
 /**
- * 3. Public Dashboard Data (Live Verified Feed)
+ * 3. Public Dashboard Data (Live Verified Feed with Server-Side Identity Masking)
  */
 router.get(['/public', '/donations/public'], async (req, res) => {
   try {
@@ -336,6 +343,25 @@ router.get(['/public', '/donations/public'], async (req, res) => {
       dbService.getPublicVerifiedDonations(),
       dbService.getSummaryStats()
     ]);
+
+    // Sanitize anonymous records to prevent legal bank names from leaking
+    const sanitizedDonations = (donations || []).map(item => {
+      if (item.is_anonymous) {
+        const anonCode = item.anonymous_code || 'JAF-001';
+        return {
+          ...item,
+          sender_bank_name: `Anonymous User ${anonCode}`,
+          first_name: 'Anonymous',
+          last_name: 'User',
+          is_anonymous: true,
+          anonymous_code: anonCode
+        };
+      }
+      return {
+        ...item,
+        is_anonymous: false
+      };
+    });
 
     res.json({
       success: true,
@@ -346,7 +372,7 @@ router.get(['/public', '/donations/public'], async (req, res) => {
         verified_count: stats.verified_count,
         pending_count: stats.pending_count
       },
-      donations
+      donations: sanitizedDonations
     });
   } catch (err) {
     console.error('Error fetching public donations:', err);
@@ -769,6 +795,30 @@ router.delete('/admin/donation/:ref', requireAdminPin, async (req, res) => {
   } catch (err) {
     console.error('Error deleting donation:', err);
     res.status(500).json({ success: false, error: err.message || 'Failed to delete record.' });
+  }
+});
+
+// Admin Toggle Anonymity on a Donation
+router.post('/admin/toggle-anonymous/:ref', requireAdminPin, async (req, res) => {
+  try {
+    const ref = req.params.ref.toUpperCase();
+    const updated = await dbService.toggleDonationAnonymous(ref);
+
+    if (!updated) {
+      return res.status(404).json({ success: false, error: `Donation reference ${ref} not found.` });
+    }
+
+    const stateDesc = updated.is_anonymous ? `Anonymous (${updated.anonymous_code || 'JAF-XXX'})` : 'Public (Real Name)';
+    await dbService.addSystemLog('admin', 'info', `Admin toggled anonymity for ${ref} to: ${stateDesc}`);
+
+    res.json({
+      success: true,
+      message: `Donation ${ref} is now set to ${stateDesc}.`,
+      donation: updated
+    });
+  } catch (err) {
+    console.error('Error toggling anonymity:', err);
+    res.status(500).json({ success: false, error: err.message || 'Failed to toggle donation anonymity.' });
   }
 });
 

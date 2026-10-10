@@ -100,10 +100,14 @@ if (form) {
       return;
     }
 
+    const isAnonymousEl = document.getElementById('is_anonymous');
+    const isAnonymous = isAnonymousEl ? isAnonymousEl.checked : false;
+
     const payload = {
       first_name: firstName,
       last_name: lastName,
-      whatsapp_number: whatsappNumber
+      whatsapp_number: whatsappNumber,
+      is_anonymous: isAnonymous
     };
 
     try {
@@ -131,6 +135,19 @@ if (form) {
         document.getElementById('modalBankName').textContent = result.data.bank.name;
         document.getElementById('modalAccountNum').textContent = result.data.bank.accountNumber;
         document.getElementById('modalAccountName').textContent = result.data.bank.accountName;
+      }
+
+      // Populate Anonymous Indicator
+      const anonRow = document.getElementById('modalAnonStatusRow');
+      const anonNameEl = document.getElementById('modalAnonName');
+      if (result.data.is_anonymous) {
+        if (anonRow) anonRow.style.display = 'flex';
+        if (anonNameEl) {
+          const code = result.data.anonymous_code || 'JAF-001';
+          anonNameEl.textContent = `🔒 Anonymous User ${code}`;
+        }
+      } else {
+        if (anonRow) anonRow.style.display = 'none';
       }
 
       // Open Modal

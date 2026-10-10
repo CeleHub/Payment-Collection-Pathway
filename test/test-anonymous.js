@@ -1,0 +1,150 @@
+const http = require('http');
+const { EventEmitter } = require('events');
+
+process.env.DATABASE_URL = '';
+process.env.ADMIN_PIN = '7788';
+process.env.HONOREE_NAME = 'Jafino';
+
+const { app } = require('../src/server');
+const config = require('../src/config');
+const { dbService } = require('../src/db');
+
+function request(method, path, body = null, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const socket = new EventEmitter();
+    socket.remoteAddress = '127.0.0.1';
+    socket.encrypted = false;
+    socket.writable = true;
+    socket.write = () => true;
+    socket.destroy = () => {};
+    socket.end = () => {};
+
+    const req = new http.IncomingMessage(socket);
+    req.method = method.toUpperCase();
+    req.url = path;
+    req.headers = {
+      'content-type': 'application/json',
+      host: 'localhost',
+      ...headers
+    };
+    if (body) {
+      req.body = body;
+    }
+
+    const res = new http.ServerResponse(req);
+    res.assignSocket(socket);
+
+    let resBody = '';
+    res.write = (chunk) => {
+      if (chunk) resBody += chunk.toString();
+      return true;
+    };
+
+    res.end = (chunk) => {
+      if (chunk) resBody += chunk.toString();
+      let parsed = resBody;
+      try {
+        parsed = JSON.parse(resBody);
+      } catch (e) {}
+      resolve({ status: res.statusCode, body: parsed });
+    };
+
+    app(req, res);
+  });
+}
+
+async function runTests() {
+  console.log('🧪 Starting Anonymous & Privacy Hardening Verification Suite...');
+
+  try {
+    // 1. Create a public donation pledge with is_anonymous = true
+    console.log('\n--- Test 1: Creating Anonymous Pledge ---');
+    const testLastName = `AnonTest_${Date.now()}`;
+    const pledgeRes = await request('POST', '/api/donations/pledge', {
+      first_name: 'David',
+      last_name: testLastName,
+      whatsapp_number: '08011223344',
+      is_anonymous: true
+    });
+    console.log('Pledge response status:', pledgeRes.status, pledgeRes.body);
+
+    if (pledgeRes.status !== 201 || !pledgeRes.body.data?.anonymous_code) {
+      throw new Error('Failed to create anonymous pledge or assign code');
+    }
+    const anonCode = pledgeRes.body.data.anonymous_code;
+    const refCode = pledgeRes.body.data.reference_code;
+    console.log(`✅ Pledge created with ref: ${refCode}, anon code: ${anonCode}`);
+
+    // Verify donation
+    await dbService.verifyDonation(refCode, { amount: 5000, rawAlert: 'Alert for David' });
+
+    // 2. Check public dashboard feed
+    console.log('\n--- Test 2: Checking Public Dashboard Feed Masking ---');
+    const pubRes = await request('GET', '/api/donations/public');
+    const found = pubRes.body.donations?.find(d => d.reference_code === refCode);
+    console.log('Public record found:', found);
+
+    if (!found) throw new Error('Donation not found in public feed');
+    if (found.sender_bank_name !== `Anonymous User ${anonCode}`) {
+      throw new Error(`Public name not masked properly! Expected "Anonymous User ${anonCode}", got: "${found.sender_bank_name}"`);
+    }
+    console.log('✅ Real legal bank name is masked completely on public dashboard!');
+
+    // 3. Donor tries to un-anonymize via PUT /api/donations/tribute/:ref
+    console.log('\n--- Test 3: Checking Donor Link Immutability for Anonymity ---');
+    const tributePutRes = await request('PUT', `/api/donations/tribute/${refCode}`, {
+      nickname: 'SuperDave',
+      final_words: 'Rest well Jafino',
+      is_anonymous: false // User tries to un-anonymize on tribute page
+    });
+    console.log('Tribute PUT status:', tributePutRes.status, tributePutRes.body);
+
+    const checkRecord = await dbService.getDonationByReference(refCode);
+    if (!checkRecord.is_anonymous) {
+      throw new Error('Security Breach: Donor was able to change anonymity on personal link!');
+    }
+    console.log('✅ Donor cannot alter anonymity on personal link! is_anonymous remained true.');
+
+    // 4. Admin toggles anonymity via POST /api/admin/toggle-anonymous/:ref
+    console.log('\n--- Test 4: Admin Toggles Anonymity Status ---');
+    const toggleRes = await request('POST', `/api/admin/toggle-anonymous/${refCode}`, null, {
+      'x-admin-pin': config.ADMIN_PIN || '7788'
+    });
+    console.log('Admin toggle response:', toggleRes.status, toggleRes.body);
+    if (toggleRes.status !== 200 || toggleRes.body.donation?.is_anonymous !== false) {
+      throw new Error('Admin toggle failed to switch to public');
+    }
+    console.log('✅ Admin successfully unmasked donation upon request!');
+
+    // Check public dashboard feed again (unmasked)
+    const pubRes2 = await request('GET', '/api/donations/public');
+    const found2 = pubRes2.body.donations?.find(d => d.reference_code === refCode);
+    if (found2.is_anonymous) {
+      throw new Error('Expected unmasked donation to appear public');
+    }
+    console.log('✅ Unmasked donation correctly displays on public feed.');
+
+    // Toggle back to anonymous
+    const toggleBackRes = await request('POST', `/api/admin/toggle-anonymous/${refCode}`, null, {
+      'x-admin-pin': config.ADMIN_PIN || '7788'
+    });
+    console.log('Admin toggle back response:', toggleBackRes.status, toggleBackRes.body);
+    if (toggleBackRes.status !== 200 || toggleBackRes.body.donation?.is_anonymous !== true) {
+      throw new Error('Admin toggle back to anonymous failed');
+    }
+    console.log('✅ Admin successfully re-anonymized donation!');
+
+    // 5. Clean up
+    await request('POST', `/api/admin/delete/${refCode}`, null, {
+      'x-admin-pin': config.ADMIN_PIN || '7788'
+    });
+
+    console.log('\n🎉 ALL ANONYMOUS & PRIVACY TESTS PASSED WITH 100% SUCCESS!\n');
+    process.exit(0);
+  } catch (err) {
+    console.error('❌ Test failed:', err);
+    process.exit(1);
+  }
+}
+
+runTests();

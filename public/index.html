@@ -21,7 +21,7 @@
       </div>
       <h1 class="app-title" id="pageTitle">Donation towards the burial of our friend and brother</h1>
       <p class="app-subtitle" id="pageSubtitle">
-        Register your details below, complete your bank transfer, and instantly receive your personal WhatsApp link to dedicate a heartfelt tribute on the public memorial board.
+        Register your details below, complete your bank transfer, and instantly receive your personal WhatsApp link to dedicate your personal words on the public donation records.
       </p>
     </header>
 
@@ -39,7 +39,7 @@
         </div>
         <div class="step-item">
           <div class="step-num">3</div>
-          <div class="step-text">Receive Tribute Link</div>
+          <div class="step-text">Receive Private Link</div>
         </div>
       </div>
 
@@ -51,7 +51,7 @@
         <div class="warning-content">
           <strong>Accuracy Notice for Automated confirmation of donation:</strong>
           <p style="margin-top: 4px; font-size: 13px;">
-            Please provide your <strong>First Name</strong> and <strong>Last Name</strong> exactly as registered on your bank account. Our automated system matches your transfer in real time to instantly deliver your tribute link via WhatsApp.
+            Please provide your <strong>First Name</strong> and <strong>Last Name</strong> exactly as registered on your bank account. Our automated system matches your transfer in real time to instantly deliver your private donation link via WhatsApp.
           </p>
         </div>
       </div>
@@ -82,9 +82,22 @@
           <div class="form-group full-width">
             <label for="whatsapp_number">
               WhatsApp Phone Number <span style="color: var(--danger);">*</span>
-              <span class="label-desc">(Your tribute link is sent here immediately upon transfer)</span>
+              <span class="label-desc">(Your private donation link is sent here immediately upon transfer)</span>
             </label>
             <input type="tel" id="whatsapp_number" name="whatsapp_number" placeholder="e.g. 08012345678 or +234..." required autocomplete="tel">
+          </div>
+
+          <!-- Anonymous Option Checkbox -->
+          <div class="form-group full-width" style="margin-top: 2px; background: rgba(30, 41, 59, 0.4); padding: 12px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border);">
+            <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; text-transform: none; font-size: 13.5px; font-weight: 600; color: var(--text-main); margin-bottom: 0;">
+              <input type="checkbox" id="is_anonymous" name="is_anonymous" value="true" style="margin-top: 3px; width: 18px; height: 18px; cursor: pointer; accent-color: var(--primary-accent);">
+              <div>
+                <span>Donate Anonymously</span>
+                <span style="display: block; font-size: 12px; font-weight: normal; color: var(--text-muted); margin-top: 2px;">
+                  Hide your legal bank name on the public records board. You will be assigned a unique ID (e.g. <em>Anonymous User JAF-001</em>) to track your contribution.
+                </span>
+              </div>
+            </label>
           </div>
 
         </div>
@@ -101,7 +114,7 @@
     <!-- Prominent Bold View Records Button -->
     <div style="margin-top: 20px;">
       <a href="/dashboard" class="btn btn-primary" style="width: 100%; font-weight: 700; font-size: 15px; letter-spacing: -0.01em; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none;">
-        <span>View Records & Tributes</span>
+        <span>View Donation Records</span>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
       </a>
     </div>
@@ -155,11 +168,15 @@
             <button class="copy-btn" type="button" onclick="copyToClipboard('modalRefCode', this)">Copy</button>
           </span>
         </div>
+        <div id="modalAnonStatusRow" class="bank-row" style="display: none; background: rgba(59, 130, 246, 0.12); padding: 10px 14px; border-radius: var(--radius-sm); border: 1px dashed rgba(59, 130, 246, 0.4); margin-top: 8px;">
+          <span class="bank-label" style="color: #93c5fd; font-weight: 600;">Public Display</span>
+          <span class="bank-val" id="modalAnonName" style="color: #60a5fa; font-weight: 700;">🔒 Anonymous User</span>
+        </div>
       </div>
 
       <div class="alert-callout">
         <strong>Anti-Fraud Security Notice:</strong><br>
-        Always confirm that the recipient account name in your bank app matches <strong id="modalAccountNameNotice">the official memorial fund</strong> before sending money. Once received, our system auto-reconciles your transfer and sends your personal WhatsApp link to dedicate your tribute.
+        Always confirm that the recipient account name in your bank app matches <strong id="modalAccountNameNotice">the official memorial fund</strong> before sending money. Once received, our system auto-reconciles your transfer and sends your personal WhatsApp link to dedicate your words.
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 24px;">

@@ -17,7 +17,8 @@ function formatRow(row) {
   if (!row) return null;
   return {
     ...row,
-    amount: row.amount !== undefined && row.amount !== null ? parseFloat(row.amount) : 0
+    amount: row.amount !== undefined && row.amount !== null ? parseFloat(row.amount) : 0,
+    is_anonymous: Boolean(row.is_anonymous === true || row.is_anonymous === 1 || row.is_anonymous === 't' || row.is_anonymous === 'true')
   };
 }
 
@@ -67,6 +68,8 @@ if (isPostgres) {
           telegram_id VARCHAR(50),
           status VARCHAR(20) DEFAULT 'pending',
           raw_bank_alert TEXT,
+          is_anonymous BOOLEAN DEFAULT FALSE,
+          anonymous_code VARCHAR(30),
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           verified_at TIMESTAMP
         );
@@ -94,7 +97,23 @@ if (isPostgres) {
         CREATE INDEX IF NOT EXISTS idx_donations_status ON donations(status);
         CREATE INDEX IF NOT EXISTS idx_logs_service ON system_logs(service);
         CREATE INDEX IF NOT EXISTS idx_logs_id_desc ON system_logs(id DESC);
+
+        ALTER TABLE donations ADD COLUMN IF NOT EXISTS is_anonymous BOOLEAN DEFAULT FALSE;
+        ALTER TABLE donations ADD COLUMN IF NOT EXISTS anonymous_code VARCHAR(30);
+
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_donations_anon_code ON donations(anonymous_code) WHERE anonymous_code IS NOT NULL;
+        CREATE SEQUENCE IF NOT EXISTS anonymous_donor_seq START WITH 1;
       `);
+
+      // Sync sequence with highest existing anonymous code
+      await pool.query(`
+        SELECT setval('anonymous_donor_seq', GREATEST(1, COALESCE((
+          SELECT MAX(CAST(SUBSTRING(anonymous_code FROM 'JAF-([0-9]+)') AS INTEGER))
+          FROM donations
+          WHERE anonymous_code IS NOT NULL
+        ), 0) + 1), false);
+      `).catch(() => {});
+
       console.log('✅ PostgreSQL tables verified & ready.');
     } catch (err) {
       console.error('❌ Error initializing PostgreSQL schema:', err.message);
@@ -134,6 +153,22 @@ if (isPostgres) {
   };
 
   dbService = {
+    getNextAnonymousCode: async () => {
+      try {
+        const res = await pool.query(`SELECT nextval('anonymous_donor_seq') as seq`);
+        const num = res.rows[0].seq;
+        return `JAF-${String(num).padStart(3, '0')}`;
+      } catch (err) {
+        if (err.message && err.message.includes('does not exist')) {
+          await pool.query(`CREATE SEQUENCE IF NOT EXISTS anonymous_donor_seq START WITH 1;`);
+          const res = await pool.query(`SELECT nextval('anonymous_donor_seq') as seq`);
+          const num = res.rows[0].seq;
+          return `JAF-${String(num).padStart(3, '0')}`;
+        }
+        throw err;
+      }
+    },
+
     createDonation: async (data) => {
       const referenceCode = generateReferenceCode();
       const preferredChannel = data.preferred_channel || 'whatsapp';
@@ -141,12 +176,18 @@ if (isPostgres) {
       const lastName = data.last_name ? data.last_name.trim() : '';
       const fullName = (data.sender_bank_name || `${firstName} ${lastName}`).trim();
       const nickname = (data.nickname || firstName || fullName).trim();
+      const isAnonymous = Boolean(data.is_anonymous);
+      let anonymousCode = data.anonymous_code || null;
+      if (isAnonymous && !anonymousCode) {
+        anonymousCode = await dbService.getNextAnonymousCode();
+      }
 
       const sql = `
         INSERT INTO donations (
           reference_code, first_name, last_name, sender_bank_name, nickname, remark,
-          amount, final_words, preferred_channel, email, whatsapp_number, telegram_id, status
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'pending')
+          amount, final_words, preferred_channel, email, whatsapp_number, telegram_id, status,
+          is_anonymous, anonymous_code
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'pending', $13, $14)
         RETURNING *
       `;
       const params = [
@@ -161,7 +202,9 @@ if (isPostgres) {
         preferredChannel,
         data.email ? data.email.trim() : '',
         data.whatsapp_number ? data.whatsapp_number.trim() : '',
-        data.telegram_id ? data.telegram_id.trim() : ''
+        data.telegram_id ? data.telegram_id.trim() : '',
+        isAnonymous,
+        anonymousCode
       ];
 
       const res = await pool.query(sql, params);
@@ -288,6 +331,25 @@ if (isPostgres) {
       return formatRow(res.rows[0]);
     },
 
+    toggleDonationAnonymous: async (refCode) => {
+      const current = await dbService.getDonationByReference(refCode);
+      if (!current) return null;
+      const targetAnon = !current.is_anonymous;
+      let anonCode = current.anonymous_code;
+      if (targetAnon && !anonCode) {
+        anonCode = await dbService.getNextAnonymousCode();
+      }
+      const sql = `
+        UPDATE donations
+        SET is_anonymous = $1,
+            anonymous_code = $2
+        WHERE LOWER(reference_code) = LOWER($3)
+        RETURNING *
+      `;
+      const res = await pool.query(sql, [targetAnon, anonCode, refCode]);
+      return formatRow(res.rows[0]);
+    },
+
     updateDonorContact: async (refCode, { whatsapp_number, first_name, last_name }) => {
       const sql = `
         UPDATE donations
@@ -397,7 +459,8 @@ if (isPostgres) {
       const sql = `
         SELECT 
           id, reference_code, sender_bank_name, nickname,
-          remark, amount, final_words, verified_at, created_at
+          remark, amount, final_words, verified_at, created_at,
+          is_anonymous, anonymous_code
         FROM donations
         WHERE status = 'verified'
         ORDER BY verified_at DESC, id DESC
@@ -552,6 +615,8 @@ if (isPostgres) {
         telegram_id TEXT,
         status TEXT DEFAULT 'pending',
         raw_bank_alert TEXT,
+        is_anonymous INTEGER DEFAULT 0,
+        anonymous_code TEXT,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         verified_at DATETIME
       )
@@ -586,6 +651,21 @@ if (isPostgres) {
     db.run(`CREATE INDEX IF NOT EXISTS idx_donations_status ON donations(status)`);
     db.run(`CREATE INDEX IF NOT EXISTS idx_logs_service ON system_logs(service)`);
     db.run(`CREATE INDEX IF NOT EXISTS idx_logs_id_desc ON system_logs(id DESC)`);
+
+    // Safe migrations for existing SQLite databases
+    db.run(`ALTER TABLE donations ADD COLUMN is_anonymous INTEGER DEFAULT 0`, () => {});
+    db.run(`ALTER TABLE donations ADD COLUMN anonymous_code TEXT`, () => {});
+    db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_donations_anon_code ON donations(anonymous_code) WHERE anonymous_code IS NOT NULL`, () => {});
+
+    // Atomic counter table for zero race-condition anonymous IDs
+    db.run(`CREATE TABLE IF NOT EXISTS counters (name TEXT PRIMARY KEY, value INTEGER DEFAULT 0)`, () => {
+      db.run(`INSERT OR IGNORE INTO counters (name, value) VALUES ('anonymous_donor', 0)`, () => {
+        db.get(`SELECT MAX(CAST(SUBSTR(anonymous_code, 5) AS INTEGER)) as max_num FROM donations WHERE anonymous_code LIKE 'JAF-%'`, (err, row) => {
+          const maxVal = row?.max_num || 0;
+          db.run(`UPDATE counters SET value = MAX(value, ?) WHERE name = 'anonymous_donor'`, [maxVal]);
+        });
+      });
+    });
   });
 
   authStorage = {
@@ -618,20 +698,43 @@ if (isPostgres) {
   };
 
   dbService = {
-    createDonation: (data) => {
+    getNextAnonymousCode: () => {
       return new Promise((resolve, reject) => {
-        const referenceCode = generateReferenceCode();
-        const preferredChannel = data.preferred_channel || 'whatsapp';
-        const firstName = data.first_name ? data.first_name.trim() : '';
-        const lastName = data.last_name ? data.last_name.trim() : '';
-        const fullName = (data.sender_bank_name || `${firstName} ${lastName}`).trim();
-        const nickname = (data.nickname || firstName || fullName).trim();
+        db.get(`UPDATE counters SET value = value + 1 WHERE name = 'anonymous_donor' RETURNING value`, (err, row) => {
+          if (!err && row && row.value !== undefined) {
+            return resolve(`JAF-${String(row.value).padStart(3, '0')}`);
+          }
+          db.serialize(() => {
+            db.run(`INSERT OR IGNORE INTO counters (name, value) VALUES ('anonymous_donor', 0)`);
+            db.get(`UPDATE counters SET value = value + 1 WHERE name = 'anonymous_donor' RETURNING value`, (err2, row2) => {
+              if (err2 || !row2) return reject(err2 || new Error('Failed to generate anonymous code'));
+              resolve(`JAF-${String(row2.value).padStart(3, '0')}`);
+            });
+          });
+        });
+      });
+    },
 
+    createDonation: async (data) => {
+      const referenceCode = generateReferenceCode();
+      const preferredChannel = data.preferred_channel || 'whatsapp';
+      const firstName = data.first_name ? data.first_name.trim() : '';
+      const lastName = data.last_name ? data.last_name.trim() : '';
+      const fullName = (data.sender_bank_name || `${firstName} ${lastName}`).trim();
+      const nickname = (data.nickname || firstName || fullName).trim();
+      const isAnonymous = Boolean(data.is_anonymous);
+      let anonymousCode = data.anonymous_code || null;
+      if (isAnonymous && !anonymousCode) {
+        anonymousCode = await dbService.getNextAnonymousCode();
+      }
+
+      return new Promise((resolve, reject) => {
         const sql = `
           INSERT INTO donations (
             reference_code, first_name, last_name, sender_bank_name, nickname, remark,
-            amount, final_words, preferred_channel, email, whatsapp_number, telegram_id, status
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+            amount, final_words, preferred_channel, email, whatsapp_number, telegram_id, status,
+            is_anonymous, anonymous_code
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
         `;
         const params = [
           referenceCode,
@@ -645,7 +748,9 @@ if (isPostgres) {
           preferredChannel,
           data.email ? data.email.trim() : '',
           data.whatsapp_number ? data.whatsapp_number.trim() : '',
-          data.telegram_id ? data.telegram_id.trim() : ''
+          data.telegram_id ? data.telegram_id.trim() : '',
+          isAnonymous ? 1 : 0,
+          anonymousCode
         ];
 
         db.run(sql, params, function (err) {
@@ -655,7 +760,9 @@ if (isPostgres) {
             reference_code: referenceCode,
             ...data,
             sender_bank_name: fullName,
-            nickname
+            nickname,
+            is_anonymous: isAnonymous,
+            anonymous_code: anonymousCode
           }));
         });
       });
@@ -802,6 +909,27 @@ if (isPostgres) {
       });
     },
 
+    toggleDonationAnonymous: async (refCode) => {
+      const current = await dbService.getDonationByReference(refCode);
+      if (!current) return null;
+      const targetAnon = !current.is_anonymous;
+      let anonCode = current.anonymous_code;
+      if (targetAnon && !anonCode) {
+        anonCode = await dbService.getNextAnonymousCode();
+      }
+
+      return new Promise((resolve, reject) => {
+        db.run(
+          `UPDATE donations SET is_anonymous = ?, anonymous_code = ? WHERE reference_code = ? COLLATE NOCASE`,
+          [targetAnon ? 1 : 0, anonCode, refCode],
+          function(err) {
+            if (err) return reject(err);
+            dbService.getDonationByReference(refCode).then(resolve).catch(reject);
+          }
+        );
+      });
+    },
+
     updateDonorContact: (refCode, { whatsapp_number, first_name, last_name }) => {
       return new Promise((resolve, reject) => {
         const sql = `
@@ -926,7 +1054,8 @@ if (isPostgres) {
         const sql = `
           SELECT 
             id, reference_code, sender_bank_name, nickname,
-            remark, amount, final_words, verified_at, created_at
+            remark, amount, final_words, verified_at, created_at,
+            is_anonymous, anonymous_code
           FROM donations
           WHERE status = 'verified'
           ORDER BY verified_at DESC, id DESC

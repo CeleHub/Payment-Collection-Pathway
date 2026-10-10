@@ -42,7 +42,7 @@ async function loadTributeDetails() {
     if (honoreeTagEl) honoreeTagEl.textContent = 'Forever in our hearts';
 
     const pageTitleEl = document.getElementById('pageTitle');
-    if (pageTitleEl) pageTitleEl.textContent = `Tribute towards the burial of our friend and brother ${currentHonoree}`;
+    if (pageTitleEl) pageTitleEl.textContent = `Donation towards the burial of our friend and brother ${currentHonoree}`;
 
     const finalWordsLabel = document.getElementById('finalWordsLabel');
     if (finalWordsLabel) {
@@ -51,7 +51,7 @@ async function loadTributeDetails() {
         <span class="label-desc">(Your personal condolence, heartfelt memories, or message)</span>
       `;
     }
-    document.title = `Tribute for ${currentHonoree} - ${donation.reference_code}`;
+    document.title = `Donation - ${currentHonoree} (${donation.reference_code})`;
 
     // Populate Locked Immutable Bank Records
     document.getElementById('dispSenderName').textContent = donation.sender_bank_name || 'Bank Donor';
@@ -78,6 +78,20 @@ async function loadTributeDetails() {
       nicknameEl.value = isCustomNickname ? donation.nickname : '';
     }
 
+    // Read-Only Anonymity Status Badge
+    const anonBadge = document.getElementById('anonBadgeContainer');
+    const anonTagPreview = document.getElementById('anonTagPreview');
+    if (anonBadge) {
+      if (donation.is_anonymous) {
+        anonBadge.style.display = 'block';
+        if (anonTagPreview && donation.anonymous_code) {
+          anonTagPreview.textContent = `Anonymous User ${donation.anonymous_code}`;
+        }
+      } else {
+        anonBadge.style.display = 'none';
+      }
+    }
+
     // Populate Final Words
     const finalWordsEl = document.getElementById('final_words');
     if (finalWordsEl) {
@@ -85,7 +99,7 @@ async function loadTributeDetails() {
     }
 
   } catch (err) {
-    console.error('Error fetching tribute data:', err);
+    console.error('Error fetching donation data:', err);
     showError();
   }
 }
@@ -109,6 +123,7 @@ if (form) {
     const nicknameVal = document.getElementById('nickname')?.value.trim() || '';
     const finalWordsVal = document.getElementById('final_words')?.value.trim() || '';
 
+    // Anonymity is locked once created - only nickname and personal words are updated
     const payload = {
       nickname: nicknameVal,
       final_words: finalWordsVal
@@ -124,7 +139,7 @@ if (form) {
       const result = await response.json();
 
       if (!response.ok) {
-        alert(`Error: ${result.error || 'Failed to update tribute.'}`);
+        alert(`Error: ${result.error || 'Failed to update donation details.'}`);
         saveBtn.disabled = false;
         saveBtn.innerHTML = originalText;
         return;
@@ -145,7 +160,7 @@ if (form) {
 
     } catch (err) {
       console.error('Save error:', err);
-      alert('An error occurred while saving your tribute.');
+      alert('An error occurred while saving your details.');
       saveBtn.disabled = false;
       saveBtn.innerHTML = originalText;
     }

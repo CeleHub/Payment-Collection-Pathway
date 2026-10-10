@@ -357,10 +357,17 @@ function renderVerifiedTable() {
       ? `<span style="font-size: 11px; color: var(--success); font-weight: 600;">Submitted</span>`
       : `<span style="font-size: 11px; color: var(--text-secondary);">Pending</span>`;
 
+    const anonBadge = item.is_anonymous
+      ? `<div style="font-size: 11px; color: #60a5fa; font-weight: 600; margin-top: 2px;">🔒 Anonymous (${escapeHtml(item.anonymous_code || 'JAF-XXX')})</div>`
+      : '';
+
     return `
       <tr>
         <td style="font-weight: 700; color: var(--primary);">${escapeHtml(item.reference_code)}</td>
-        <td style="font-weight: 600;">${escapeHtml(item.sender_bank_name || 'Anonymous')}</td>
+        <td>
+          <div style="font-weight: 600;">${escapeHtml(item.sender_bank_name || 'Anonymous')}</div>
+          ${anonBadge}
+        </td>
         <td>${escapeHtml(item.nickname || item.first_name || '-')}</td>
         <td style="font-weight: 700; color: var(--success);">${sym}${formatNumber(item.amount || 0)}</td>
         <td style="font-size: 13px;">${escapeHtml(item.whatsapp_number || 'None')}</td>
@@ -373,6 +380,9 @@ function renderVerifiedTable() {
                 Resend Link
               </button>
             ` : ''}
+            <button class="btn-xs" style="background: rgba(59, 130, 246, 0.15); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.3);" onclick="toggleAnonymous('${item.reference_code}')" title="Toggle public anonymity">
+              ${item.is_anonymous ? '👁️ Unmask' : '🔒 Make Anon'}
+            </button>
             <a href="/tribute/${item.reference_code}" target="_blank" class="btn-xs btn-verify" style="text-decoration: none;">
               View Tribute
             </a>
@@ -944,6 +954,26 @@ function escapeHtml(str) {
     .replace(/'/g, '&#039;');
 }
 
+  async function toggleAnonymous(ref) {
+    try {
+      const res = await fetch(`/api/admin/toggle-anonymous/${encodeURIComponent(ref)}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...getAuthHeaders()
+        }
+      });
+      const result = await res.json();
+      if (!res.ok) {
+        alert(`Error: ${result.error || 'Failed to toggle anonymity'}`);
+        return;
+      }
+      await loadOverview();
+    } catch (err) {
+      alert(`Failed to toggle anonymity: ${err.message}`);
+    }
+  }
+
   // Expose ONLY safe modal and action dispatchers to window for HTML onclick attributes
   window.openVerifyModal = openVerifyModal;
   window.openLinkModal = openLinkModal;
@@ -952,6 +982,7 @@ function escapeHtml(str) {
   window.openDeleteModal = openDeleteModal;
   window.restorePersonalRecord = restorePersonalRecord;
   window.resendWhatsApp = resendWhatsApp;
+  window.toggleAnonymous = toggleAnonymous;
   window.deleteRecord = deleteRecord;
   window.closeModal = closeModal;
 })();

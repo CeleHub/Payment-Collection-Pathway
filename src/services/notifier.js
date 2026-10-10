@@ -23,6 +23,10 @@ async function sendWhatsAppConfirmation(donor, rawOptions = {}) {
   const formattedAmount = `${config.bank.currencySymbol}${Number(donor.amount).toLocaleString()}`;
   const tributeUrl = `${config.baseUrl}/tribute/${donor.reference_code}`;
 
+  const anonNotice = donor.is_anonymous
+    ? `\n🕵️ *Public Identity:* Set to *Anonymous User ${donor.anonymous_code || 'JAF-001'}* (Your real bank name is hidden from all public viewers).\n`
+    : '';
+
   let messageBody = '';
   if (options.isAdditional) {
     const additionalFormatted = options.additionalAmount 
@@ -36,12 +40,14 @@ Dear *${donor.first_name || donor.nickname || donor.sender_bank_name}*,
 
 Thank you so much! We have received your additional transfer of *${additionalFormatted}*.
 
-Your total confirmed contribution towards the burial of our friend and brother *${config.honoreeName}* is now *${formattedAmount}*!
-
+Your total confirmed contribution towards the burial of our friend and brother *${config.honoreeName}* is now *${formattedAmount}*!${anonNotice}
 Your donation is deeply appreciated, and God will reward you. Your record on the records table has been automatically updated.
 
-🔗 *Tap the link below to review or update your preferred name and final words:*
+🔗 *Tap the link below to review or update your preferred name, final words, and privacy:*
 ${tributeUrl}
+
+⚠️ *SECURITY & PRIVACY NOTICE:*
+Keep this personal tribute link strictly private. Do NOT share or forward it to anyone, as anyone with this link can view or edit your tribute details and privacy settings.
 
 You can also view the records of other donor's and yours too:
 ${config.baseUrl}/dashboard
@@ -57,10 +63,12 @@ Dear *${donor.first_name || donor.nickname || donor.sender_bank_name}*,
 
 Thank you! We have successfully received and verified your transfer of *${formattedAmount}*.
 
-Your donation towards the burial of our friend and brother *${config.honoreeName}* is deeply appreciated, and God will reward you.
-
-🔗 *Tap the link below to add your preferred name and final words to our friend and brother ${config.honoreeName}:*
+Your donation towards the burial of our friend and brother *${config.honoreeName}* is deeply appreciated, and God will reward you.${anonNotice}
+🔗 *Tap the link below to add your preferred name, final words, or adjust your privacy:*
 ${tributeUrl}
+
+⚠️ *SECURITY & PRIVACY NOTICE:*
+Keep this personal tribute link strictly private. Do NOT share or forward it to anyone, as anyone with this link can view or edit your tribute details and privacy settings.
 
 You can also view the records of other donor's and yours too:
 ${config.baseUrl}/dashboard
