@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WhatsApp Bridge & Diagnostics</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    .qr-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: #ffffff;
+      border-radius: 12px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.06);
+      margin: 20px 0;
+    }
+    #qrcode {
+      padding: 16px;
+      background: white;
+      border: 2px solid #e0e0e0;
+      border-radius: 8px;
+      display: inline-block;
+    }
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-weight: 600;
+      font-size: 14px;
+      margin-bottom: 12px;
+    }
+    .status-connected {
+      background: #dff6dd;
+      color: #107c41;
+      border: 1px solid #107c41;
+    }
+    .status-waiting {
+      background: #fff4ce;
+      color: #8a6d00;
+      border: 1px solid #c29d00;
+    }
+    .status-disconnected {
+      background: #fde7e9;
+      color: #a80000;
+      border: 1px solid #a80000;
+    }
+    .log-box {
+      background: #1e1e1e;
+      color: #d4d4d4;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.6;
+      padding: 16px;
+      border-radius: 8px;
+      max-height: 320px;
+      overflow-y: auto;
+      text-align: left;
+    }
+    .log-entry {
+      border-bottom: 1px solid #2d2d2d;
+      padding: 4px 0;
+      word-break: break-word;
+    }
+    .log-time {
+      color: #858585;
+      margin-right: 8px;
+    }
+    .log-info { color: #4ec9b0; }
+    .log-warn { color: #dcdcaa; }
+    .log-error { color: #f48771; }
+    .test-form {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      text-align: left;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="dashboard-container" style="max-width: 860px;">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="badge-tag">
+        <span class="pulse-dot"></span>
+        <span>Automated Notification Bridge</span>
+      </div>
+      <h1 class="app-title">WhatsApp Bridge & Live Diagnostics</h1>
+      <p class="app-subtitle">
+        Zero-fee automated WhatsApp messaging via Baileys QR Bridge. Session keys are persisted in Neon PostgreSQL and survive all Render restarts.
+      </p>
+    </header>
+
+    <!-- Status Card -->
+    <div class="card" style="text-align: center; margin-bottom: 24px;">
+      <div id="statusBadge" class="status-badge status-waiting">
+        <span>🔄 Checking WhatsApp Bridge Status...</span>
+      </div>
+      <p id="statusDescription" style="color: var(--text-secondary); font-size: 14px; margin-bottom: 16px;">
+        Checking connection to WhatsApp...
+      </p>
+
+      <!-- QR Code Area (Shown when waiting for scan) -->
+      <div id="qrSection" class="qr-container" style="display: none;">
+        <h3 style="margin-bottom: 8px;">Scan to Link WhatsApp</h3>
+        <p style="color: var(--text-secondary); font-size: 13px; max-width: 440px; margin-bottom: 16px;">
+          1. Open WhatsApp on your phone.<br>
+          2. Tap <strong>Settings</strong> (or 3 dots) ➔ <strong>Linked Devices</strong> ➔ <strong>Link a Device</strong>.<br>
+          3. Point your camera at this QR code.
+        </p>
+        <div id="qrcode"></div>
+        <p style="font-size: 12px; color: var(--text-secondary); margin-top: 12px;">
+          ⏱️ QR code updates automatically every 20 seconds.
+        </p>
+      </div>
+
+      <!-- Connected State Banner -->
+      <div id="connectedSection" style="display: none; padding: 20px; background: #f0fdf4; border-radius: 8px; border: 1px solid #bbf7d0; margin-top: 12px;">
+        <h3 style="color: #166534; margin-bottom: 6px;">🎉 WhatsApp Bridge is Ready!</h3>
+        <p style="color: #15803d; font-size: 14px;">
+          Your WhatsApp account is securely connected. Automated payment receipts and magic tribute links will be dispatched automatically upon bank transfer arrival.
+        </p>
+      </div>
+    </div>
+
+    <!-- Live Test Message Tool -->
+    <div class="card" style="margin-bottom: 24px;">
+      <h2 style="font-size: 18px; margin-bottom: 16px;">🧪 Test WhatsApp Message Delivery</h2>
+      <form id="testForm" class="test-form">
+        <div class="form-group">
+          <label for="testPhone" style="font-weight: 600; font-size: 14px;">Recipient WhatsApp Number</label>
+          <input type="tel" id="testPhone" class="form-control" placeholder="e.g. 07030755082 or 2347030755082" required style="width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 15px;">
+        </div>
+        <div class="form-group">
+          <label for="testMessage" style="font-weight: 600; font-size: 14px;">Message Text</label>
+          <textarea id="testMessage" class="form-control" rows="3" style="width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px;">👋 Hello! This is a test confirmation message from your Payment Collection & Tribute Pathway system.</textarea>
+        </div>
+        <button type="submit" id="sendTestBtn" class="btn btn-primary" style="align-self: flex-start; padding: 10px 24px; background: var(--primary); color: white; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;">
+          Send Test WhatsApp Message
+        </button>
+      </form>
+      <div id="testResult" style="margin-top: 16px; font-size: 14px; display: none;"></div>
+    </div>
+
+    <!-- Live Baileys Logs -->
+    <div class="card" style="margin-bottom: 24px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <h2 style="font-size: 18px;">📜 Real-Time Baileys Event Logs</h2>
+        <button id="refreshLogsBtn" style="background: none; border: 1px solid var(--border); padding: 4px 12px; border-radius: 4px; cursor: pointer; font-size: 12px;">
+          🔄 Refresh
+        </button>
+      </div>
+      <div id="logConsole" class="log-box">
+        <div class="log-entry"><span class="log-time">--:--:--</span> Initializing logs listener...</div>
+      </div>
+    </div>
+
+    <!-- Navigation Footer -->
+    <div style="display: flex; gap: 16px; justify-content: center; flex-wrap: wrap;">
+      <a href="/dashboard" class="btn" style="text-decoration: none; padding: 10px 20px; background: #e0e0e0; color: #333; border-radius: 6px; font-weight: 600;">
+        📊 Public Tribute Dashboard
+      </a>
+      <a href="/donate" class="btn" style="text-decoration: none; padding: 10px 20px; background: #e0e0e0; color: #333; border-radius: 6px; font-weight: 600;">
+        📝 Donor Pledge Form
+      </a>
+    </div>
+  </div>
+
+  <script>
+    let lastQr = null;
+    let qrGenerator = null;
+
+    async function pollStatus() {
+      try {
+        const res = await fetch('/api/whatsapp/status');
+        const data = await res.json();
+
+        const badge = document.getElementById('statusBadge');
+        const desc = document.getElementById('statusDescription');
+        const qrSec = document.getElementById('qrSection');
+        const connSec = document.getElementById('connectedSection');
+        const qrContainer = document.getElementById('qrcode');
+
+        if (data.connected) {
+          badge.className = 'status-badge status-connected';
+          badge.innerHTML = '🟢 WhatsApp Connected';
+          desc.innerHTML = `Linked Account: <strong>+${(data.userJid || '').split(':')[0].replace(/[^0-9]/g, '')}</strong> (Survives Render redeployments)`;
+          qrSec.style.display = 'none';
+          connSec.style.display = 'block';
+        } else if (data.qr) {
+          badge.className = 'status-badge status-waiting';
+          badge.innerHTML = '🟡 Waiting for QR Code Scan';
+          desc.innerHTML = 'Please scan the QR code below using your WhatsApp app to link.';
+          connSec.style.display = 'none';
+          qrSec.style.display = 'flex';
+
+          if (lastQr !== data.qr) {
+            lastQr = data.qr;
+            qrContainer.innerHTML = '';
+            qrGenerator = new QRCode(qrContainer, {
+              text: data.qr,
+              width: 240,
+              height: 240,
+              colorDark: '#000000',
+              colorLight: '#ffffff',
+              correctLevel: QRCode.CorrectLevel.M
+            });
+          }
+        } else {
+          badge.className = 'status-badge status-waiting';
+          badge.innerHTML = '🟡 Connecting / Initializing...';
+          desc.innerHTML = data.isConnecting ? 'Establishing connection to WhatsApp...' : 'Initializing bridge. A QR code will appear here shortly...';
+          qrSec.style.display = 'none';
+          connSec.style.display = 'none';
+        }
+
+        // Render Logs
+        if (data.logs && data.logs.length > 0) {
+          const consoleEl = document.getElementById('logConsole');
+          consoleEl.innerHTML = data.logs.map(log => {
+            const cls = log.level === 'error' ? 'log-error' : log.level === 'warn' ? 'log-warn' : 'log-info';
+            return `<div class="log-entry"><span class="log-time">${log.timestamp}</span><span class="${cls}">${escapeHtml(log.message)}</span></div>`;
+          }).join('');
+        }
+      } catch (err) {
+        console.error('Error polling WhatsApp status:', err);
+      }
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    // Handle Test Message
+    document.getElementById('testForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const phone = document.getElementById('testPhone').value.trim();
+      const message = document.getElementById('testMessage').value.trim();
+      const btn = document.getElementById('sendTestBtn');
+      const resBox = document.getElementById('testResult');
+
+      btn.disabled = true;
+      btn.innerText = 'Sending...';
+      resBox.style.display = 'none';
+
+      try {
+        const res = await fetch('/api/whatsapp/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone, message })
+        });
+        const result = await res.json();
+
+        resBox.style.display = 'block';
+        if (result.success) {
+          resBox.innerHTML = `<span style="color: #107c41; font-weight: 600;">✅ Message sent successfully! (ID: ${result.messageId})</span>`;
+        } else {
+          resBox.innerHTML = `<span style="color: #a80000; font-weight: 600;">❌ Delivery failed: ${result.error || result.reason || 'Unknown error'}</span>`;
+        }
+      } catch (err) {
+        resBox.style.display = 'block';
+        resBox.innerHTML = `<span style="color: #a80000; font-weight: 600;">❌ Network error: ${err.message}</span>`;
+      } finally {
+        btn.disabled = false;
+        btn.innerText = 'Send Test WhatsApp Message';
+        pollStatus();
+      }
+    });
+
+    document.getElementById('refreshLogsBtn').addEventListener('click', pollStatus);
+
+    // Initial check and regular poll every 3 seconds
+    pollStatus();
+    setInterval(pollStatus, 3000);
+  </script>
+</body>
+</html>

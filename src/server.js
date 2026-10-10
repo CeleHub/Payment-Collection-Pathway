@@ -31,6 +31,10 @@ app.get('/tribute/:ref', (req, res) => {
   res.sendFile(path.join(__dirname, '../public/tribute.html'));
 });
 
+app.get('/whatsapp', (req, res) => {
+  res.sendFile(path.join(__dirname, '../public/whatsapp.html'));
+});
+
 // Health check endpoint for UptimeRobot (prevents Render container sleep)
 app.get('/health', (req, res) => {
   res.json({

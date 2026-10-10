@@ -9,6 +9,25 @@ const { useDbAuthState } = require('./dbAuthState');
 let sock = null;
 let isConnected = false;
 let isConnecting = false;
+let currentQr = null;
+let currentJid = null;
+
+const MAX_LOGS = 50;
+const memoryLogs = [];
+
+function logEvent(level, message) {
+  const timestamp = new Date().toLocaleTimeString('en-GB', { hour12: false });
+  const entry = {
+    timestamp,
+    level,
+    message
+  };
+  memoryLogs.unshift(entry);
+  if (memoryLogs.length > MAX_LOGS) memoryLogs.pop();
+
+  const icon = level === 'error' ? '❌' : level === 'warn' ? '⚠️' : '📱';
+  console.log(`${icon} [WhatsApp ${timestamp}] ${message}`);
+}
 
 // Silence verbose internal logs from Baileys
 const logger = pino({ level: 'silent' });
@@ -25,7 +44,7 @@ async function initWhatsAppBridge() {
     let state, saveCreds;
 
     if (isPostgres && authStorage) {
-      console.log('🐘 [WhatsApp] Loading session from Cloud Neon PostgreSQL database...');
+      logEvent('info', 'Loading session from Cloud Neon PostgreSQL database...');
       const dbAuth = await useDbAuthState(authStorage);
       state = dbAuth.state;
       saveCreds = dbAuth.saveCreds;
@@ -48,6 +67,8 @@ async function initWhatsAppBridge() {
       const { connection, lastDisconnect, qr } = update;
 
       if (qr) {
+        currentQr = qr;
+        logEvent('info', 'New QR Code generated. Scan to link WhatsApp.');
         console.log('\n======================================================');
         console.log('📱 WHATSAPP LINKING QR CODE (Method 2)');
         console.log('1. Open WhatsApp on your phone');
@@ -61,8 +82,10 @@ async function initWhatsAppBridge() {
       if (connection === 'open') {
         isConnected = true;
         isConnecting = false;
-        const userJid = sock.user?.id || 'Connected';
-        console.log(`\n✅ [WhatsApp] Connected successfully! (JID: ${userJid})`);
+        currentQr = null;
+        currentJid = sock.user?.id || 'Connected';
+        logEvent('info', `Connected successfully as ${currentJid}`);
+        console.log(`\n✅ [WhatsApp] Connected successfully! (JID: ${currentJid})`);
         if (isPostgres) {
           console.log('💾 [WhatsApp] Session saved to Neon PostgreSQL! Survives all Render redeployments and restarts.');
         }
@@ -72,13 +95,17 @@ async function initWhatsAppBridge() {
       if (connection === 'close') {
         isConnected = false;
         isConnecting = false;
+        currentJid = null;
         const statusCode = lastDisconnect?.error?.output?.statusCode;
         const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
 
+        logEvent('warn', `Connection closed (code: ${statusCode}). Reconnecting: ${shouldReconnect}`);
         console.log(`ℹ️  [WhatsApp] Connection closed (code: ${statusCode}). Reconnecting: ${shouldReconnect}`);
         if (shouldReconnect) {
           setTimeout(initWhatsAppBridge, 5000);
         } else {
+          currentQr = null;
+          logEvent('error', 'Logged out of WhatsApp. A new QR code will be generated on next connection.');
           console.log('⚠️  [WhatsApp] Logged out. Scan the new QR code when prompted to re-authenticate.');
         }
       }
@@ -87,6 +114,7 @@ async function initWhatsAppBridge() {
     return sock;
   } catch (err) {
     isConnecting = false;
+    logEvent('error', `Failed to initialize QR Bridge: ${err.message}`);
     console.error('❌ [WhatsApp] Failed to initialize QR Bridge:', err.message);
     return null;
   }
@@ -97,20 +125,24 @@ async function initWhatsAppBridge() {
  */
 async function sendBaileysMessage(rawPhone, messageText) {
   if (!sock || !isConnected) {
+    logEvent('warn', `Cannot send message to ${rawPhone}: QR bridge not connected yet.`);
     console.warn('⚠️  [WhatsApp] Cannot send message: WhatsApp QR bridge is not connected yet.');
     return {
       success: false,
-      reason: 'WhatsApp not connected. Scan the QR code in terminal.'
+      reason: 'WhatsApp not connected. Scan the QR code in terminal or /whatsapp.'
     };
   }
 
   // Format Nigerian or international numbers
-  let phone = rawPhone.replace(/[^0-9]/g, '');
+  let phone = (rawPhone || '').replace(/[^0-9]/g, '');
   if (phone.startsWith('0') && phone.length === 11) {
     phone = '234' + phone.substring(1);
+  } else if (phone.length === 10) {
+    phone = '234' + phone;
   }
 
   const jid = `${phone}@s.whatsapp.net`;
+  logEvent('info', `Dispatching message to +${phone}...`);
 
   try {
     // Send typing indicator for natural pacing (protects account from bot heuristics)
@@ -121,6 +153,7 @@ async function sendBaileysMessage(rawPhone, messageText) {
     } catch (_) {}
 
     const result = await sock.sendMessage(jid, { text: messageText });
+    logEvent('info', `✅ Sent confirmation to +${phone} (Msg ID: ${result.key?.id})`);
     console.log(`✅ [WhatsApp:Baileys] Sent confirmation to +${phone} (Msg ID: ${result.key?.id})`);
     return {
       success: true,
@@ -128,6 +161,7 @@ async function sendBaileysMessage(rawPhone, messageText) {
       messageId: result.key?.id
     };
   } catch (err) {
+    logEvent('error', `❌ Error sending to +${phone}: ${err.message}`);
     console.error(`❌ [WhatsApp:Baileys] Error sending to +${phone}:`, err.message);
     return {
       success: false,
@@ -140,9 +174,20 @@ function isWhatsAppReady() {
   return isConnected;
 }
 
+function getWhatsAppStatus() {
+  return {
+    connected: isConnected,
+    isConnecting: isConnecting,
+    userJid: currentJid,
+    qr: currentQr,
+    logs: memoryLogs
+  };
+}
+
 module.exports = {
   initWhatsAppBridge,
   sendBaileysMessage,
-  isWhatsAppReady
+  isWhatsAppReady,
+  getWhatsAppStatus
 };
 

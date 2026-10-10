@@ -79,9 +79,10 @@ async function checkUnreadPalmpayEmails() {
     const lock = await imapClient.getMailboxLock('INBOX');
 
     try {
-      // Look back 60 minutes so we catch recent alerts without digging into days of personal banking history
-      const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-      const searchCriteria = { since: oneHourAgo };
+      // Look back only recent minutes (default: 15 mins) to catch new alerts without reprocessing historical emails
+      const lookbackMinutes = config.imap.lookbackMinutes || 15;
+      const searchSince = new Date(Date.now() - lookbackMinutes * 60 * 1000);
+      const searchCriteria = { since: searchSince };
       const messages = await imapClient.search(searchCriteria, { uid: true });
 
       if (messages && messages.length > 0) {
@@ -93,6 +94,14 @@ async function checkUnreadPalmpayEmails() {
             if (!messageData || !messageData.source) continue;
 
             const envelope = messageData.envelope || {};
+            const emailDate = envelope.date ? new Date(envelope.date) : new Date();
+
+            // Strict time filter: IMAP 'since' only checks date (not time).
+            // This ensures we never re-read emails sent before our lookback window.
+            if (emailDate < searchSince) {
+              continue;
+            }
+
             const subject = envelope.subject || '';
             const subjectLower = subject.toLowerCase();
             const fromAddr = envelope.from?.[0]?.address || '';

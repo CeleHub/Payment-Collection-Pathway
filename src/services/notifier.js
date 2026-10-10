@@ -67,12 +67,15 @@ Thank you for your love and support! ❤️`;
   // 1. Baileys WhatsApp QR Bridge
   const { sendBaileysMessage, isWhatsAppReady } = require('./whatsappService');
   if (isWhatsAppReady()) {
+    console.log(`📱 [Notifier:WhatsApp] WhatsApp bridge is CONNECTED. Dispatching live message to +${phone}...`);
     return await sendBaileysMessage(phone, messageBody);
   } else {
     // Fallback when terminal QR hasn't been scanned yet
     const waDirectUrl = `https://wa.me/${phone}?text=${encodeURIComponent(messageBody)}`;
-    console.log(`[Notifier:WhatsApp (Simulated)] Baileys QR bridge waiting for scan. Fallback: ${waDirectUrl}`);
-    return { success: true, simulated: true, directUrl: waDirectUrl };
+    console.warn(`⚠️  [Notifier:WhatsApp] WhatsApp QR bridge is NOT CONNECTED yet!`);
+    console.warn(`👉 Open ${config.baseUrl}/whatsapp in your browser to scan the QR code and link your phone.`);
+    console.warn(`👉 Manual WhatsApp link fallback: ${waDirectUrl}`);
+    return { success: false, notConnected: true, simulated: true, directUrl: waDirectUrl };
   }
 }
 

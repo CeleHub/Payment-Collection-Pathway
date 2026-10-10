@@ -39,7 +39,8 @@ module.exports = {
     secure: process.env.IMAP_SECURE !== 'false',
     user: process.env.IMAP_USER || '',
     pass: process.env.IMAP_PASS || '',
-    pollIntervalSeconds: parseInt(process.env.IMAP_POLL_INTERVAL || '20', 10)
+    pollIntervalSeconds: parseInt(process.env.IMAP_POLL_INTERVAL || '20', 10),
+    lookbackMinutes: parseInt(process.env.IMAP_LOOKBACK_MINUTES || '15', 10)
   },
 
   webhookSecret: process.env.WEBHOOK_SECRET || 'palmpay-webhook-secret-key'

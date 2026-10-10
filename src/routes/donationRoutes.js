@@ -242,4 +242,44 @@ router.post('/webhook/bank-alert', async (req, res) => {
   }
 });
 
+/**
+ * 6. WhatsApp Bridge Status & Diagnostic Endpoints
+ */
+const { getWhatsAppStatus, sendBaileysMessage, initWhatsAppBridge } = require('../services/whatsappService');
+
+router.get('/whatsapp/status', (req, res) => {
+  try {
+    const status = getWhatsAppStatus();
+    res.json({
+      success: true,
+      ...status
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/whatsapp/test', async (req, res) => {
+  try {
+    const { phone, message } = req.body;
+    if (!phone) {
+      return res.status(400).json({ success: false, error: 'Phone number is required.' });
+    }
+    const testMessage = message || `👋 Hello from Payment Collection & Tribute Pathway!\n\nYour automated WhatsApp notification system is working perfectly. 🚀`;
+    const result = await sendBaileysMessage(phone, testMessage);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/whatsapp/reconnect', async (req, res) => {
+  try {
+    await initWhatsAppBridge();
+    res.json({ success: true, message: 'Reconnection triggered.' });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 module.exports = router;
