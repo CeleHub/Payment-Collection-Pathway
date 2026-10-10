@@ -355,6 +355,9 @@ function initTelegramBot() {
       }
     });
 
+    // Schedule background stale pledge sweeper (runs every 5 mins to catch unverified pledges > 30 mins)
+    setInterval(checkStalePendingPledges, 5 * 60 * 1000);
+
     return bot;
   } catch (err) {
     console.error('❌ Failed to initialize Telegram Bot:', err.message);
@@ -362,24 +365,90 @@ function initTelegramBot() {
   }
 }
 
-async function notifyAdminNewPledge(donation) {
+// Track reference codes that have already received an unverified alert
+const alertedPledges = new Set();
+
+/**
+ * Schedules a delayed Telegram alert for a new pledge.
+ * Gives the donor a 30-minute grace period to make the bank transfer.
+ * If auto-verified within 30 minutes, NO pending alert is ever sent to the admin!
+ */
+function scheduleDelayedPledgeAlert(donation) {
+  const graceMinutes = config.telegram.pledgeGracePeriodMinutes || 30;
+  const delayMs = graceMinutes * 60 * 1000;
+
+  console.log(`⏱️ [Pledge Grace Period] 30-minute timer started for ${donation.reference_code}. Admin alert will be suppressed if payment is received.`);
+
+  setTimeout(async () => {
+    try {
+      if (alertedPledges.has(donation.reference_code)) return;
+
+      const current = await dbService.getDonationByReference(donation.reference_code);
+      if (current && current.status === 'pending') {
+        alertedPledges.add(donation.reference_code);
+        console.log(`⚠️ [Pledge Grace Period] ${donation.reference_code} is still pending after ${graceMinutes} mins. Notifying Admin on Telegram...`);
+        await notifyAdminUnverifiedPledge(current, graceMinutes);
+      } else {
+        console.log(`ℹ️ [Pledge Grace Period] ${donation.reference_code} was resolved (status: ${current ? current.status : 'removed'}) within ${graceMinutes} mins. Suppressed pending alert.`);
+      }
+    } catch (err) {
+      console.error(`[Pledge Grace Period] Error checking status for ${donation.reference_code}:`, err.message);
+    }
+  }, delayMs);
+}
+
+/**
+ * Background sweeper to check for any pledges pending for >= 30 mins
+ * (Resilient against server restarts or redeployments)
+ */
+async function checkStalePendingPledges() {
+  if (!bot || !config.telegram.adminChatId) return;
+  const graceMinutes = config.telegram.pledgeGracePeriodMinutes || 30;
+  const cutoffTime = Date.now() - (graceMinutes * 60 * 1000);
+
+  try {
+    const all = await dbService.getAllDonations(200);
+    const pending = all.filter(d => d.status === 'pending');
+
+    for (const d of pending) {
+      if (alertedPledges.has(d.reference_code)) continue;
+
+      const createdAt = d.created_at ? new Date(d.created_at).getTime() : Date.now();
+      if (createdAt <= cutoffTime) {
+        alertedPledges.add(d.reference_code);
+        const elapsedMinutes = Math.round((Date.now() - createdAt) / (1000 * 60));
+        console.log(`⚠️ [Stale Pledge Sweeper] ${d.reference_code} has been pending for ${elapsedMinutes} mins. Alerting Admin.`);
+        await notifyAdminUnverifiedPledge(d, elapsedMinutes);
+      }
+    }
+  } catch (err) {
+    // Non-blocking background sweep
+  }
+}
+
+/**
+ * Notifies admin when a pledge has been pending for 30+ mins without payment
+ */
+async function notifyAdminUnverifiedPledge(donation, elapsedMinutes = 30) {
   if (!bot || !config.telegram.adminChatId) {
-    console.log(`[Admin Bot Alert (Simulated)] New submission for ${donation.reference_code} (${donation.sender_bank_name})`);
+    console.log(`[Admin Bot Alert (Simulated)] Unverified pledge ${donation.reference_code} pending for ${elapsedMinutes} mins.`);
     return;
   }
 
   const alertText = 
-`🔔 *NEW DONATION PLEDGE SUBMITTED*
+`⚠️ *UNVERIFIED PLEDGE AWAITING TRANSFER* (${elapsedMinutes} mins elapsed)
 
 • *Ref Code:* \`${donation.reference_code}\`
 • *Donor Name:* *${donation.sender_bank_name}*
-• *WhatsApp:* ${donation.whatsapp_number || 'None'}
-💡 _Check your ${config.bank.name} app. When the transfer arrives, tap below to confirm:_`;
+• *WhatsApp:* \`${donation.whatsapp_number || 'None'}\`
+• *Status:* ⏳ Pending transfer
+
+💡 _No incoming PalmPay transfer matched this pledge automatically after ${elapsedMinutes} minutes. If you see their transfer in your bank app under an unrecognized name, tap below to verify:_`;
 
   const keyboard = {
     inline_keyboard: [
       [
-        { text: '✅ Verify & Send WhatsApp Link', callback_data: `verify:${donation.reference_code}` },
+        { text: '✅ Force Verify & Send WhatsApp', callback_data: `verify:${donation.reference_code}` },
         { text: '❌ Dismiss', callback_data: `reject:${donation.reference_code}` }
       ]
     ]
@@ -390,10 +459,22 @@ async function notifyAdminNewPledge(donation) {
       parse_mode: 'Markdown',
       reply_markup: keyboard
     });
-    console.log(`[Admin Bot Alert] Notification sent to Admin (Chat ID: ${config.telegram.adminChatId})`);
+    console.log(`[Admin Bot Alert] Sent delayed pending notification for ${donation.reference_code} to Admin.`);
   } catch (err) {
     console.error(`[Admin Bot Alert Error] Could not send to ${config.telegram.adminChatId}:`, err.message);
   }
+}
+
+/**
+ * Celebratory notification to admin when payment is confirmed and published
+ */
+// No Telegram messages on successful payments (to prevent DM flooding)
+async function notifyAdminPaymentVerified() {
+  // Intentionally silent - successful records appear on live dashboard & admin portal
+}
+
+async function notifyAdminNewPledge(donation) {
+  return scheduleDelayedPledgeAlert(donation);
 }
 
 function getBotInstance() {
@@ -403,5 +484,8 @@ function getBotInstance() {
 module.exports = {
   initTelegramBot,
   notifyAdminNewPledge,
+  scheduleDelayedPledgeAlert,
+  notifyAdminUnverifiedPledge,
+  notifyAdminPaymentVerified,
   getBotInstance
 };

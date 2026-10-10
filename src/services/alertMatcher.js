@@ -80,20 +80,6 @@ async function processBankAlert(rawPayload) {
 
         dispatchAllConfirmations(mergedResult.record, { isAdditional: true, additionalAmount: detectedAmount });
 
-        const bot = getBotInstance();
-        const config = require('../config');
-        if (bot && config.telegram.adminChatId) {
-          bot.sendMessage(
-            config.telegram.adminChatId,
-            `🔄 *REPEAT PLEDGE MERGED (Different Ref Code)*\n\n` +
-            `• *Donor:* ${mergedResult.record.nickname || mergedResult.record.sender_bank_name}\n` +
-            `• *Additional Received:* ₦${Number(detectedAmount).toLocaleString()}\n` +
-            `• *New Total Donation:* ₦${Number(mergedResult.record.amount).toLocaleString()}\n\n` +
-            `✅ Redundant pledge \`${matchedRef}\` merged into \`${existingVerified.reference_code}\`. Zero duplicate rows.`,
-            { parse_mode: 'Markdown' }
-          ).catch(() => {});
-        }
-
         return { matched: true, reference: existingVerified.reference_code, status: 'verified', merged: true, donation: mergedResult.record, tier: 1 };
       }
 
@@ -117,20 +103,6 @@ async function processBankAlert(rawPayload) {
       });
 
       dispatchAllConfirmations(mergedResult.record, { isAdditional: true, additionalAmount: detectedAmount });
-
-      const bot = getBotInstance();
-      const config = require('../config');
-      if (bot && config.telegram.adminChatId) {
-        bot.sendMessage(
-          config.telegram.adminChatId,
-          `🔄 *REPEAT TRANSFER MERGED (Same Ref Code)*\n\n` +
-          `• *Donor:* ${mergedResult.record.nickname || mergedResult.record.sender_bank_name} (${matchedRef})\n` +
-          `• *Additional Received:* ₦${Number(detectedAmount).toLocaleString()}\n` +
-          `• *New Total Donation:* ₦${Number(mergedResult.record.amount).toLocaleString()}\n\n` +
-          `✅ Single row on public dashboard updated automatically.`,
-          { parse_mode: 'Markdown' }
-        ).catch(() => {});
-      }
 
       return { matched: true, reference: matchedRef, status: 'verified', merged: true, donation: mergedResult.record, tier: 1 };
     }
@@ -182,20 +154,6 @@ async function processBankAlert(rawPayload) {
       }
 
       dispatchAllConfirmations(mergedResult.record, { isAdditional: true, additionalAmount: detectedAmount });
-
-      const bot = getBotInstance();
-      const config = require('../config');
-      if (bot && config.telegram.adminChatId) {
-        bot.sendMessage(
-          config.telegram.adminChatId,
-          `🔄 *REPEAT TRANSFER MERGED (Matched by Name)*\n\n` +
-          `• *Donor:* ${mergedResult.record.nickname || mergedResult.record.sender_bank_name} (${mergedResult.record.reference_code})\n` +
-          `• *Additional Received:* ₦${Number(detectedAmount).toLocaleString()}\n` +
-          `• *New Total Donation:* ₦${Number(mergedResult.record.amount).toLocaleString()}\n\n` +
-          `✅ Single row on public dashboard updated (zero duplicates).`,
-          { parse_mode: 'Markdown' }
-        ).catch(() => {});
-      }
 
       return { matched: true, reference: matchedVerified.reference_code, status: 'verified', merged: true, donation: mergedResult.record, tier: 2 };
     }

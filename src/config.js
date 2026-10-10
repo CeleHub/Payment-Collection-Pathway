@@ -20,10 +20,11 @@ module.exports = {
     currencySymbol: process.env.CURRENCY_SYMBOL || '₦'
   },
 
-  // Telegram credentials
+  // Telegram credentials & alerts
   telegram: {
     botToken: process.env.TELEGRAM_BOT_TOKEN || '',
-    adminChatId: process.env.TELEGRAM_ADMIN_CHAT_ID || ''
+    adminChatId: process.env.TELEGRAM_ADMIN_CHAT_ID || '',
+    pledgeGracePeriodMinutes: parseInt(process.env.PLEDGE_GRACE_PERIOD_MINUTES || '30', 10)
   },
 
   // WhatsApp Bridge (Zero-fee Baileys QR code)

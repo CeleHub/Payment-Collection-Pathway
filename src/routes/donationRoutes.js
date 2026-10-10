@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const config = require('../config');
 const { dbService } = require('../db');
-const { notifyAdminNewPledge, getBotInstance } = require('../services/telegramBot');
+const { scheduleDelayedPledgeAlert, notifyAdminNewPledge, getBotInstance } = require('../services/telegramBot');
 const { dispatchAllConfirmations } = require('../services/notifier');
 const { processBankAlert } = require('../services/alertMatcher');
 
@@ -88,8 +88,8 @@ router.post(['/pledge', '/donations/pledge'], async (req, res) => {
       preferred_channel: 'whatsapp'
     });
 
-    // Notify Admin on Telegram with 1-Click Verification buttons
-    notifyAdminNewPledge(record);
+    // Schedule delayed Telegram alert (30-minute grace period to prevent alert spam)
+    scheduleDelayedPledgeAlert(record);
 
     res.status(201).json({
       success: true,
