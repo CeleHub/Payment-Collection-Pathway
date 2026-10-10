@@ -144,15 +144,22 @@ async function runSecurityAudit() {
     'Brute-force attack trigger: IP locked out after 5 failed attempts (429 Too Many Requests)'
   );
 
-  // Legitimate IP authentication succeeds and receives ephemeral token
+  // Legitimate IP authentication triggers 2FA Email OTP requirement
   const legitAuth = await request('POST', '/api/admin/auth', { pin: config.adminPin || '7788' }, { 'x-forwarded-for': '203.0.113.1' });
   assert(
-    legitAuth.status === 200 && legitAuth.body.success && typeof legitAuth.body.token === 'string',
-    'Legitimate admin authentication issues a 2-hour ephemeral cryptographic session token'
+    legitAuth.status === 200 && legitAuth.body.success && legitAuth.body.requireOtp === true,
+    'Legitimate admin authentication triggers 2FA Email OTP requirement'
+  );
+
+  // Complete 2FA OTP verification
+  const legitVerify = await request('POST', '/api/admin/verify-otp', { otpToken: legitAuth.body.otpToken, otp: legitAuth.body.testOtp }, { 'x-forwarded-for': '203.0.113.1' });
+  assert(
+    legitVerify.status === 200 && legitVerify.body.success && typeof legitVerify.body.token === 'string',
+    'OTP verification issues a 2-hour ephemeral cryptographic session token'
   );
 
   // Admin overview accessible using session token
-  const tokenOverview = await request('GET', '/api/admin/overview', null, { 'x-admin-token': legitAuth.body.token });
+  const tokenOverview = await request('GET', '/api/admin/overview', null, { 'x-admin-token': legitVerify.body.token });
   assert(
     tokenOverview.status === 200 && tokenOverview.body.success,
     'Protected /api/admin/overview accepts valid ephemeral session token'

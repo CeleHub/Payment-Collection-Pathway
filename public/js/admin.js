@@ -18,31 +18,47 @@ let activeTab = 'pendingTab';
 
 // DOM Elements
 const loginScreen = document.getElementById('loginScreen');
+const stepPin = document.getElementById('stepPin');
+const stepOtp = document.getElementById('stepOtp');
 const adminApp = document.getElementById('adminApp');
+
 const pinForm = document.getElementById('pinForm');
 const pinInput = document.getElementById('pinInput');
 const pinError = document.getElementById('pinError');
+const pinSubmitBtn = document.getElementById('pinSubmitBtn');
+
+const otpForm = document.getElementById('otpForm');
+const otpInput = document.getElementById('otpInput');
+const otpError = document.getElementById('otpError');
+const otpSubmitBtn = document.getElementById('otpSubmitBtn');
+const maskedEmailDisplay = document.getElementById('maskedEmailDisplay');
+const otpTimerDisplay = document.getElementById('otpTimerDisplay');
+const btnResendOtp = document.getElementById('btnResendOtp');
+const btnBackToPin = document.getElementById('btnBackToPin');
+
 const btnLogout = document.getElementById('btnLogout');
 const btnRefreshAll = document.getElementById('btnRefreshAll');
 
+let currentOtpToken = null;
+let otpTimerInterval = null;
+
 function getAuthHeaders() {
   const token = localStorage.getItem('admin_token') || '';
-  const pin = localStorage.getItem('admin_pin') || '';
   return {
     'x-admin-token': token,
-    'x-admin-pin': pin
+    'Authorization': token ? `Bearer ${token}` : ''
   };
 }
 
 // Initialize
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   setupTabs();
   setupEventListeners();
 
-  const savedPin = localStorage.getItem('admin_pin');
   const savedToken = localStorage.getItem('admin_token');
-  if (savedPin || savedToken) {
-    verifyPinAndLoad(savedPin || savedToken);
+  if (savedToken) {
+    const valid = await checkSessionAndLoad();
+    if (!valid) showLogin();
   } else {
     showLogin();
   }
@@ -51,6 +67,7 @@ document.addEventListener('DOMContentLoaded', () => {
 function showLogin() {
   loginScreen.style.display = 'flex';
   adminApp.style.display = 'none';
+  showStepPin();
   // Purge any residual data in DOM and state to prevent console memory inspection
   currentData = { stats: {}, pending: [], unlinked: [], verified: [], personal: [], system: {} };
   const pendingEl = document.getElementById('tbodyPending');
@@ -64,12 +81,70 @@ function showLogin() {
   if (personalEl) personalEl.innerHTML = '';
   if (logsEl) logsEl.innerHTML = '';
   pinInput.value = '';
-  pinInput.focus();
+  if (otpInput) otpInput.value = '';
+  stopOtpTimer();
+}
+
+function showStepPin() {
+  if (stepPin) stepPin.style.display = 'block';
+  if (stepOtp) stepOtp.style.display = 'none';
+  if (pinError) pinError.style.display = 'none';
+  if (pinInput) {
+    pinInput.value = '';
+    pinInput.focus();
+  }
+}
+
+function showStepOtp(maskedEmail) {
+  if (stepPin) stepPin.style.display = 'none';
+  if (stepOtp) stepOtp.style.display = 'block';
+  if (otpError) otpError.style.display = 'none';
+  if (maskedEmailDisplay && maskedEmail) {
+    maskedEmailDisplay.textContent = maskedEmail;
+  }
+  if (otpInput) {
+    otpInput.value = '';
+    otpInput.focus();
+  }
+  startOtpTimer(600); // 10 minutes
+}
+
+function startOtpTimer(durationSeconds) {
+  stopOtpTimer();
+  let remaining = durationSeconds;
+  updateTimerDisplay(remaining);
+  otpTimerInterval = setInterval(() => {
+    remaining -= 1;
+    if (remaining <= 0) {
+      stopOtpTimer();
+      if (otpTimerDisplay) otpTimerDisplay.textContent = '❌ Code Expired';
+      if (otpError) {
+        otpError.style.display = 'block';
+        otpError.textContent = 'Verification code has expired. Please request a new code.';
+      }
+    } else {
+      updateTimerDisplay(remaining);
+    }
+  }, 1000);
+}
+
+function stopOtpTimer() {
+  if (otpTimerInterval) {
+    clearInterval(otpTimerInterval);
+    otpTimerInterval = null;
+  }
+}
+
+function updateTimerDisplay(seconds) {
+  if (!otpTimerDisplay) return;
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  otpTimerDisplay.textContent = `⏱️ Expires in ${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
 function showApp() {
   const headers = getAuthHeaders();
-  if (!headers['x-admin-token'] && !headers['x-admin-pin']) {
+  if (!headers['x-admin-token']) {
     showLogin();
     return;
   }
@@ -77,45 +152,31 @@ function showApp() {
   adminApp.style.display = 'block';
 }
 
-// PIN Verification & Data Loading
-async function verifyPinAndLoad(pin) {
+async function checkSessionAndLoad() {
   try {
-    const res = await fetch('/api/admin/auth', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pin })
+    const res = await fetch('/api/admin/overview', {
+      headers: getAuthHeaders()
     });
-    const result = await res.json();
-
-    if (res.ok && result.success) {
-      if (result.token) {
-        localStorage.setItem('admin_token', result.token);
+    if (res.ok) {
+      const json = await res.json();
+      if (json.success) {
+        if (json.honoreeName) {
+          document.getElementById('honoreeNameDisplay').textContent = `Tribute & Donation Pathway for ${json.honoreeName}`;
+        }
+        showApp();
+        updateDashboardView(json);
+        return true;
       }
-      localStorage.setItem('admin_pin', pin);
-      pinError.style.display = 'none';
-      if (result.honoreeName) {
-        document.getElementById('honoreeNameDisplay').textContent = `Tribute & Donation Pathway for ${result.honoreeName}`;
-      }
-      showApp();
-      await fetchAdminOverview();
-    } else {
-      localStorage.removeItem('admin_token');
-      localStorage.removeItem('admin_pin');
-      showLogin();
-      pinError.style.display = 'block';
-      pinError.textContent = result.error || 'Invalid PIN';
     }
-  } catch (err) {
-    console.error('Auth error:', err);
-    pinError.style.display = 'block';
-    pinError.textContent = 'Connection error. Please try again.';
-  }
+  } catch (e) {}
+  localStorage.removeItem('admin_token');
+  return false;
 }
 
 // Fetch Admin Overview
 async function fetchAdminOverview() {
   const headers = getAuthHeaders();
-  if (!headers['x-admin-token'] && !headers['x-admin-pin']) return showLogin();
+  if (!headers['x-admin-token']) return showLogin();
 
   try {
     const res = await fetch('/api/admin/overview', {
@@ -124,11 +185,10 @@ async function fetchAdminOverview() {
 
     if (res.status === 401 || res.status === 429) {
       localStorage.removeItem('admin_token');
-      localStorage.removeItem('admin_pin');
       showLogin();
       pinError.style.display = 'block';
       const errJson = await res.json().catch(() => ({}));
-      pinError.textContent = errJson.error || 'Session expired or locked out. Please re-enter PIN.';
+      pinError.textContent = errJson.error || 'Session expired or unauthorized. Please authenticate again.';
       return;
     }
 
@@ -882,14 +942,126 @@ function setupTabs() {
 }
 
 function setupEventListeners() {
-  pinForm.addEventListener('submit', (e) => {
+  // 1. Step 1: Submit PIN / Password -> Requests OTP
+  pinForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const pin = pinInput.value.trim();
-    if (pin) verifyPinAndLoad(pin);
+    if (!pin) return;
+
+    pinSubmitBtn.disabled = true;
+    pinSubmitBtn.textContent = 'Verifying Password...';
+    pinError.style.display = 'none';
+
+    try {
+      const res = await fetch('/api/admin/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin })
+      });
+      const data = await res.json();
+
+      if (res.ok && data.success && data.requireOtp) {
+        currentOtpToken = data.otpToken;
+        showStepOtp(data.maskedEmail);
+      } else {
+        pinError.style.display = 'block';
+        pinError.textContent = data.error || 'Incorrect Password / PIN';
+      }
+    } catch (err) {
+      pinError.style.display = 'block';
+      pinError.textContent = 'Network or connection error. Please try again.';
+    } finally {
+      pinSubmitBtn.disabled = false;
+      pinSubmitBtn.textContent = 'Continue to 2FA Verification';
+    }
   });
 
-  btnLogout.addEventListener('click', () => {
-    localStorage.removeItem('admin_pin');
+  // 2. Step 2: Submit 6-digit OTP -> Authenticates Session
+  if (otpForm) {
+    otpForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const otp = otpInput.value.trim();
+      if (!otp || !currentOtpToken) return;
+
+      otpSubmitBtn.disabled = true;
+      otpSubmitBtn.textContent = 'Authorizing...';
+      otpError.style.display = 'none';
+
+      try {
+        const res = await fetch('/api/admin/verify-otp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ otpToken: currentOtpToken, otp })
+        });
+        const data = await res.json();
+
+        if (res.ok && data.success && data.token) {
+          localStorage.setItem('admin_token', data.token);
+          if (data.honoreeName) {
+            document.getElementById('honoreeNameDisplay').textContent = `Tribute & Donation Pathway for ${data.honoreeName}`;
+          }
+          stopOtpTimer();
+          showApp();
+          await fetchAdminOverview();
+        } else {
+          otpError.style.display = 'block';
+          otpError.textContent = data.error || 'Invalid or expired verification code.';
+        }
+      } catch (err) {
+        otpError.style.display = 'block';
+        otpError.textContent = 'Network error while verifying OTP.';
+      } finally {
+        otpSubmitBtn.disabled = false;
+        otpSubmitBtn.textContent = 'Authorize & Unlock Control Center';
+      }
+    });
+  }
+
+  // 3. Resend OTP Button
+  if (btnResendOtp) {
+    btnResendOtp.addEventListener('click', async () => {
+      if (!currentOtpToken) return;
+      btnResendOtp.disabled = true;
+      btnResendOtp.textContent = 'Sending...';
+      try {
+        const res = await fetch('/api/admin/resend-otp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ otpToken: currentOtpToken })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          startOtpTimer(600);
+          alert('A fresh verification code has been dispatched to your email and Telegram.');
+        } else {
+          alert(data.error || 'Failed to resend code.');
+        }
+      } catch (e) {
+        alert('Network error. Could not resend verification code.');
+      } finally {
+        btnResendOtp.disabled = false;
+        btnResendOtp.textContent = 'Resend Code';
+      }
+    });
+  }
+
+  // 4. Back to Password
+  if (btnBackToPin) {
+    btnBackToPin.addEventListener('click', () => {
+      stopOtpTimer();
+      showStepPin();
+    });
+  }
+
+  // 5. Logout
+  btnLogout.addEventListener('click', async () => {
+    try {
+      await fetch('/api/admin/logout', {
+        method: 'POST',
+        headers: getAuthHeaders()
+      });
+    } catch (e) {}
+    localStorage.removeItem('admin_token');
     showLogin();
   });
 

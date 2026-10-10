@@ -107,9 +107,14 @@ async function runTests() {
     console.log('✅ Donor cannot alter anonymity on personal link! is_anonymous remained true.');
 
     // 4. Admin toggles anonymity via POST /api/admin/toggle-anonymous/:ref
+    // Obtain 2FA admin session token
+    const authRes = await request('POST', '/api/admin/auth', { pin: config.adminPin || '7788' });
+    const verifyRes = await request('POST', '/api/admin/verify-otp', { otpToken: authRes.body.otpToken, otp: authRes.body.testOtp });
+    const adminToken = verifyRes.body.token;
+
     console.log('\n--- Test 4: Admin Toggles Anonymity Status ---');
     const toggleRes = await request('POST', `/api/admin/toggle-anonymous/${refCode}`, null, {
-      'x-admin-pin': config.ADMIN_PIN || '7788'
+      'x-admin-token': adminToken
     });
     console.log('Admin toggle response:', toggleRes.status, toggleRes.body);
     if (toggleRes.status !== 200 || toggleRes.body.donation?.is_anonymous !== false) {
@@ -127,7 +132,7 @@ async function runTests() {
 
     // Toggle back to anonymous
     const toggleBackRes = await request('POST', `/api/admin/toggle-anonymous/${refCode}`, null, {
-      'x-admin-pin': config.ADMIN_PIN || '7788'
+      'x-admin-token': adminToken
     });
     console.log('Admin toggle back response:', toggleBackRes.status, toggleBackRes.body);
     if (toggleBackRes.status !== 200 || toggleBackRes.body.donation?.is_anonymous !== true) {
@@ -186,10 +191,10 @@ async function runTests() {
 
     // 6. Clean up
     await request('POST', `/api/admin/delete/${refCode}`, null, {
-      'x-admin-pin': config.ADMIN_PIN || '7788'
+      'x-admin-token': adminToken
     });
     await request('POST', `/api/admin/delete/${mindRef}`, null, {
-      'x-admin-pin': config.ADMIN_PIN || '7788'
+      'x-admin-token': adminToken
     });
 
     console.log('\n🎉 ALL ANONYMOUS & PRIVACY TESTS PASSED WITH 100% SUCCESS!\n');

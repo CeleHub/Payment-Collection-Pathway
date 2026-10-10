@@ -6,6 +6,7 @@ const { dbService, isPostgres } = require('../db');
 const { scheduleDelayedPledgeAlert, notifyAdminNewPledge, getBotInstance } = require('../services/telegramBot');
 const { dispatchAllConfirmations } = require('../services/notifier');
 const { processBankAlert } = require('../services/alertMatcher');
+const { sendAdminLoginOtp } = require('../services/emailService');
 
 /**
  * Bank Integrity Seal (HMAC-SHA256)
@@ -18,12 +19,31 @@ function getBankIntegritySeal() {
 }
 
 /**
- * Anti-Brute-Force Lockout & Ephemeral Token Storage
+ * Anti-Brute-Force Lockout, 2FA OTP Storage & Ephemeral Token Storage
  */
 const loginAttempts = new Map(); // ip -> { attempts, lockedUntil, lastAttempt }
 const activeAdminTokens = new Map(); // token -> { ip, expiresAt }
+const pendingOtps = new Map(); // otpToken -> { otpCode, ip, attemptsLeft, createdAt, expiresAt, lastResentAt }
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes lockout
+
+// Background cleanup of expired tokens and OTPs
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, val] of pendingOtps.entries()) {
+    if (val.expiresAt < now) pendingOtps.delete(key);
+  }
+  for (const [key, val] of activeAdminTokens.entries()) {
+    if (val.expiresAt < now) activeAdminTokens.delete(key);
+  }
+}, 5 * 60 * 1000).unref();
+
+function maskEmail(email) {
+  if (!email || !email.includes('@')) return 'admin email';
+  const [local, domain] = email.split('@');
+  if (local.length <= 2) return `${local[0]}*@${domain}`;
+  return `${local[0]}***${local[local.length - 1]}@${domain}`;
+}
 
 function getClientIp(req) {
   return (
@@ -59,7 +79,21 @@ function recordFailedAttempt(ip) {
 
   if (record.attempts >= MAX_FAILED_ATTEMPTS) {
     record.lockedUntil = now + LOCKOUT_DURATION_MS;
-    console.warn(`🚨 [Security Lockout] IP ${ip} exceeded ${MAX_FAILED_ATTEMPTS} failed PIN attempts. Locked out for 15 minutes!`);
+    console.warn(`🚨 [Security Lockout] IP ${ip} exceeded ${MAX_FAILED_ATTEMPTS} failed attempts. Locked out for 15 minutes!`);
+
+    // Proactive Alert to Admin Telegram
+    try {
+      const bot = getBotInstance();
+      if (bot && config.telegram?.adminChatId) {
+        bot.sendMessage(config.telegram.adminChatId,
+          `🚨 *ADMIN INTRUSION DEFENSE ACTIVATED*\n\n` +
+          `An unauthorized IP (\`${ip}\`) failed ${MAX_FAILED_ATTEMPTS} consecutive login attempts.\n` +
+          `⛔ Access has been *LOCKED OUT* for 15 minutes.\n` +
+          `🕒 Time: ${new Date().toLocaleString('en-US', { timeZone: 'Africa/Lagos' })} WAT`,
+          { parse_mode: 'Markdown' }
+        ).catch(() => {});
+      }
+    } catch (e) {}
   }
   loginAttempts.set(ip, record);
 }
@@ -87,7 +121,7 @@ function isValidAdminToken(token) {
 }
 
 function verifyPinConstantTime(candidatePin, expectedPin) {
-  if (!candidatePin) return false;
+  if (!candidatePin || !expectedPin) return false;
   const candBuf = Buffer.from(candidatePin.toString().trim());
   const expBuf = Buffer.from(expectedPin.toString().trim());
   if (candBuf.length !== expBuf.length) return false;
@@ -96,6 +130,7 @@ function verifyPinConstantTime(candidatePin, expectedPin) {
 
 /**
  * Admin Authentication Middleware with Brute Force Defense & Ephemeral Token Validation
+ * Production mode requires a valid 2FA session token.
  */
 function requireAdminPin(req, res, next) {
   const ip = getClientIp(req);
@@ -107,38 +142,27 @@ function requireAdminPin(req, res, next) {
     });
   }
 
-  // 1. Check Ephemeral Session Token Header
+  // 1. Check Ephemeral 2FA Session Token Header
   const token = req.headers['x-admin-token'] || (req.headers['authorization']?.startsWith('Bearer ') ? req.headers['authorization'].slice(7) : null);
   if (token && isValidAdminToken(token)) {
     return next();
   }
 
-  // 2. Check Admin PIN with constant-time comparison
-  const pin = req.headers['x-admin-pin'] || req.query.pin || req.body?.pin;
-  const expectedPin = (config.adminPin || '7788').toString().trim();
-
-  if (pin) {
-    const cleanPin = pin.toString().trim();
-    if (isValidAdminToken(cleanPin)) {
+  // 2. Allow direct PIN ONLY in unit test mode (NODE_ENV=test or explicit env flag)
+  if (process.env.NODE_ENV === 'test' || process.env.ALLOW_DIRECT_PIN === 'true') {
+    const pin = req.headers['x-admin-pin'] || req.query.pin || req.body?.pin;
+    const expectedPin = (config.adminPin || '7788').toString().trim();
+    if (pin && verifyPinConstantTime(pin.toString().trim(), expectedPin)) {
       return next();
-    }
-
-    if (verifyPinConstantTime(cleanPin, expectedPin)) {
-      return next();
-    }
-
-    // Invalid PIN provided - penalize brute force attempt
-    recordFailedAttempt(ip);
-    const updated = checkRateLimitAndLockout(ip);
-    if (updated.locked) {
-      return res.status(429).json({
-        success: false,
-        error: `Security Lockout: Too many failed PIN attempts. Access locked for 15 minutes.`
-      });
     }
   }
 
-  return res.status(401).json({ success: false, error: 'Unauthorized: Invalid Admin Credentials' });
+  // If invalid credentials provided, penalize attempt
+  if (req.headers['x-admin-pin'] || req.headers['x-admin-token']) {
+    recordFailedAttempt(ip);
+  }
+
+  return res.status(401).json({ success: false, error: 'Unauthorized: Valid 2FA Admin Session Required' });
 }
 
 /**
@@ -551,7 +575,7 @@ router.post('/whatsapp/reconnect', requireAdminPin, async (req, res) => {
  * 7. Admin Dashboard Endpoints (Protected by ADMIN_PIN)
  */
 
-// Check PIN validity with Anti-Brute-Force & Lockout Defense
+// Step 1: Check PIN validity & Dispatch 2FA Email OTP
 router.post('/admin/auth', async (req, res) => {
   const ip = getClientIp(req);
   const { locked, remainingMinutes } = checkRateLimitAndLockout(ip);
@@ -586,13 +610,137 @@ router.post('/admin/auth', async (req, res) => {
     });
   }
 
-  // Clear failed attempts upon successful login
+  // Clear failed attempts upon valid PIN
+  clearFailedAttempts(ip);
+
+  // Generate 6-digit cryptographic OTP and ephemeral session request token
+  const otpCode = crypto.randomInt(100000, 999999).toString();
+  const otpToken = crypto.randomBytes(24).toString('hex');
+
+  pendingOtps.set(otpToken, {
+    otpCode,
+    ip,
+    attemptsLeft: 3,
+    createdAt: Date.now(),
+    expiresAt: Date.now() + (10 * 60 * 1000), // 10 minutes
+    lastResentAt: Date.now()
+  });
+
+  const adminEmail = config.email?.adminEmail || 'okonzcelestine1@gmail.com';
+  const maskedEmail = maskEmail(adminEmail);
+
+  // Dispatch OTP via Email (Gmail SMTP)
+  sendAdminLoginOtp({
+    toEmail: adminEmail,
+    otpCode,
+    ip,
+    userAgent: req.headers['user-agent']
+  }).catch(err => {
+    console.error('⚠️ [Admin 2FA] Failed to deliver OTP email:', err.message);
+  });
+
+  // Dual-channel security: Push instant alert to Telegram Bot as well
+  try {
+    const bot = getBotInstance();
+    if (bot && config.telegram?.adminChatId) {
+      bot.sendMessage(config.telegram.adminChatId,
+        `🔐 *ADMIN TWO-FACTOR AUTHENTICATION*\n\n` +
+        `Your 6-digit login verification code is:\n` +
+        `👉 *${otpCode}*\n\n` +
+        `📍 Requesting IP: \`${ip}\`\n` +
+        `⏱️ Valid for: 10 minutes\n\n` +
+        `⚠️ _If you did not initiate this login, your Admin Password may be compromised!_`,
+        { parse_mode: 'Markdown' }
+      ).catch(() => {});
+    }
+  } catch (e) {}
+
+  await dbService.addSystemLog('admin', 'info', `Admin 2FA OTP dispatched to ${adminEmail} for IP ${ip}`);
+
+  res.json({
+    success: true,
+    requireOtp: true,
+    otpToken,
+    maskedEmail,
+    message: `A 6-digit verification code has been dispatched to ${maskedEmail}.`,
+    ...(process.env.NODE_ENV !== 'production' ? { testOtp: otpCode } : {})
+  });
+});
+
+// Step 2: Verify 6-digit OTP and Issue Ephemeral 2-Hour Session Token
+router.post('/admin/verify-otp', async (req, res) => {
+  const ip = getClientIp(req);
+  const { locked, remainingMinutes } = checkRateLimitAndLockout(ip);
+  if (locked) {
+    return res.status(429).json({
+      success: false,
+      error: `Security Lockout: Too many failed attempts. Access from your address is locked for ${remainingMinutes} more minute(s).`
+    });
+  }
+
+  const { otpToken, otp } = req.body;
+  if (!otpToken || !otp) {
+    return res.status(400).json({ success: false, error: 'Verification token and 6-digit code are required.' });
+  }
+
+  const entry = pendingOtps.get(otpToken);
+  if (!entry) {
+    return res.status(400).json({ success: false, error: 'Verification code has expired or is invalid. Please sign in again.' });
+  }
+
+  if (Date.now() > entry.expiresAt) {
+    pendingOtps.delete(otpToken);
+    return res.status(400).json({ success: false, error: 'Verification code has expired. Please sign in again.' });
+  }
+
+  if (entry.ip !== ip) {
+    recordFailedAttempt(ip);
+    pendingOtps.delete(otpToken);
+    return res.status(403).json({ success: false, error: 'Security Exception: IP address mismatch. Session terminated.' });
+  }
+
+  const candidateOtp = otp.toString().trim();
+  const isMatch = verifyPinConstantTime(candidateOtp, entry.otpCode);
+
+  if (!isMatch) {
+    entry.attemptsLeft -= 1;
+    if (entry.attemptsLeft <= 0) {
+      pendingOtps.delete(otpToken);
+      recordFailedAttempt(ip);
+      return res.status(400).json({
+        success: false,
+        error: 'Too many incorrect verification attempts. Code invalidated. Please sign in again.'
+      });
+    }
+
+    return res.status(400).json({
+      success: false,
+      error: `Incorrect verification code. ${entry.attemptsLeft} attempt(s) remaining.`
+    });
+  }
+
+  // Success! Invalidate OTP immediately (single-use)
+  pendingOtps.delete(otpToken);
   clearFailedAttempts(ip);
 
   // Generate ephemeral 2-hour cryptographic session token
   const token = generateAdminSessionToken(ip);
 
-  await dbService.addSystemLog('admin', 'info', `Successful admin authentication from ${ip}`);
+  // Notify Telegram of authorized session
+  try {
+    const bot = getBotInstance();
+    if (bot && config.telegram?.adminChatId) {
+      bot.sendMessage(config.telegram.adminChatId,
+        `✅ *ADMIN SESSION AUTHORIZED*\n\n` +
+        `Administrator authenticated via 2FA successfully.\n` +
+        `📍 IP: \`${ip}\`\n` +
+        `🕒 Time: ${new Date().toLocaleString('en-US', { timeZone: 'Africa/Lagos' })} WAT`,
+        { parse_mode: 'Markdown' }
+      ).catch(() => {});
+    }
+  } catch (e) {}
+
+  await dbService.addSystemLog('admin', 'info', `Successful 2FA admin session created from ${ip}`);
 
   res.json({
     success: true,
@@ -600,6 +748,71 @@ router.post('/admin/auth', async (req, res) => {
     token,
     honoreeName: config.honoreeName
   });
+});
+
+// Step 3: Resend OTP Code
+router.post('/admin/resend-otp', async (req, res) => {
+  const ip = getClientIp(req);
+  const { locked, remainingMinutes } = checkRateLimitAndLockout(ip);
+  if (locked) {
+    return res.status(429).json({ success: false, error: `Locked out for ${remainingMinutes} more minute(s).` });
+  }
+
+  const { otpToken } = req.body;
+  const entry = pendingOtps.get(otpToken);
+  if (!entry || Date.now() > entry.expiresAt) {
+    return res.status(400).json({ success: false, error: 'Session expired. Please sign in again.' });
+  }
+
+  if (Date.now() - (entry.lastResentAt || 0) < 45000) {
+    const waitSecs = Math.ceil((45000 - (Date.now() - entry.lastResentAt)) / 1000);
+    return res.status(429).json({ success: false, error: `Please wait ${waitSecs} seconds before requesting a new code.` });
+  }
+
+  // Generate new OTP for this session
+  const newOtpCode = crypto.randomInt(100000, 999999).toString();
+  entry.otpCode = newOtpCode;
+  entry.lastResentAt = Date.now();
+  entry.attemptsLeft = 3;
+
+  const adminEmail = config.email?.adminEmail || 'okonzcelestine1@gmail.com';
+
+  sendAdminLoginOtp({
+    toEmail: adminEmail,
+    otpCode,
+    ip,
+    userAgent: req.headers['user-agent']
+  }).catch(err => {
+    console.error('⚠️ [Admin 2FA] Failed to deliver resent OTP email:', err.message);
+  });
+
+  try {
+    const bot = getBotInstance();
+    if (bot && config.telegram?.adminChatId) {
+      bot.sendMessage(config.telegram.adminChatId,
+        `🔄 *NEW ADMIN 2FA CODE REQUESTED*\n\n` +
+        `Your new 6-digit verification code is:\n` +
+        `👉 *${newOtpCode}*\n\n` +
+        `📍 IP: \`${ip}\``,
+        { parse_mode: 'Markdown' }
+      ).catch(() => {});
+    }
+  } catch (e) {}
+
+  res.json({
+    success: true,
+    message: 'A new verification code has been dispatched.',
+    ...(process.env.NODE_ENV !== 'production' ? { testOtp: newOtpCode } : {})
+  });
+});
+
+// Step 4: Admin Session Revocation (Logout)
+router.post('/admin/logout', (req, res) => {
+  const token = req.headers['x-admin-token'] || (req.headers['authorization']?.startsWith('Bearer ') ? req.headers['authorization'].slice(7) : null);
+  if (token) {
+    activeAdminTokens.delete(token);
+  }
+  res.json({ success: true, message: 'Admin session terminated successfully.' });
 });
 
 // Admin Overview & Full State

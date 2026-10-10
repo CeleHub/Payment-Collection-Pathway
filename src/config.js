@@ -45,6 +45,17 @@ module.exports = {
     lookbackMinutes: parseInt(process.env.IMAP_LOOKBACK_MINUTES || '15', 10)
   },
 
+  // Outbound Email (SMTP) & Admin 2FA Notifications
+  email: {
+    service: process.env.SMTP_SERVICE || 'gmail',
+    host: process.env.SMTP_HOST || 'smtp.gmail.com',
+    port: parseInt(process.env.SMTP_PORT || '465', 10),
+    secure: process.env.SMTP_SECURE !== 'false',
+    user: process.env.SMTP_USER || process.env.IMAP_USER || 'celestine4321@gmail.com',
+    pass: process.env.SMTP_PASS || process.env.IMAP_PASS || '',
+    adminEmail: process.env.ADMIN_EMAIL || 'okonzcelestine1@gmail.com'
+  },
+
   webhookSecret: process.env.WEBHOOK_SECRET || 'palmpay-webhook-secret-key'
 };
 
