@@ -36,32 +36,38 @@ Dear *${donor.first_name || donor.nickname || donor.sender_bank_name}*,
 
 Thank you so much! We have received your additional transfer of *${additionalFormatted}*.
 
-Your total confirmed contribution for *${config.honoreeName}* is now *${formattedAmount}*!
+Your total confirmed contribution towards the burial of our friend and brother *${config.honoreeName}* is now *${formattedAmount}*!
 
-Your record on the live public tribute board has been updated.
+Your donation is deeply appreciated, and God will reward you. Your record on the records table has been automatically updated.
 
-🔗 *Tap the link below to review or update your tribute:*
+🔗 *Tap the link below to review or update your preferred name and final words:*
 ${tributeUrl}
 
-You can also view the live public tribute board:
+You can also view the records of other donor's and yours too:
 ${config.baseUrl}/dashboard
 
-Thank you for your extraordinary kindness! ❤️`;
+You are at liberty to donate more if you wish so and it will also be automatically updated on the records table.
+
+_This is an automated message to confirm reception of your donation._`;
   } else {
     messageBody = 
 `✅ *PAYMENT CONFIRMED*
 
 Dear *${donor.first_name || donor.nickname || donor.sender_bank_name}*,
 
-Thank you! We have successfully received and verified your transfer of *${formattedAmount}* for *${config.honoreeName}*.
+Thank you! We have successfully received and verified your transfer of *${formattedAmount}*.
 
-🔗 *Tap the link below to add your Nickname, Remark, and Final Words to ${config.honoreeName}:*
+Your donation towards the burial of our friend and brother *${config.honoreeName}* is deeply appreciated, and God will reward you.
+
+🔗 *Tap the link below to add your preferred name and final words to our friend and brother ${config.honoreeName}:*
 ${tributeUrl}
 
-You can also view the live public tribute board:
+You can also view the records of other donor's and yours too:
 ${config.baseUrl}/dashboard
 
-Thank you for your love and support! ❤️`;
+You are at liberty to donate more if you wish so and it will also be automatically updated on the records table.
+
+_This is an automated message to confirm reception of your donation._`;
   }
 
   // 1. Baileys WhatsApp QR Bridge
