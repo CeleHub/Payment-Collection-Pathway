@@ -101,21 +101,60 @@ function clearFailedAttempts(ip) {
   loginAttempts.delete(ip);
 }
 
+const revokedAdminTokens = new Set();
+
+function getAdminTokenSecret() {
+  return config.webhookSecret || config.adminPin || 'admin-session-secret-salt';
+}
+
 function generateAdminSessionToken(ip) {
-  const token = crypto.randomBytes(32).toString('hex');
+  const secret = getAdminTokenSecret();
+  const sessionId = crypto.randomBytes(16).toString('hex');
   const expiresAt = Date.now() + (2 * 60 * 60 * 1000); // 2 hours
-  activeAdminTokens.set(token, { ip, expiresAt });
+  const payload = `${sessionId}.${expiresAt}`;
+  const sig = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+  const token = `${payload}.${sig}`;
+  activeAdminTokens.set(token, { ip, expiresAt, sessionId });
   return token;
 }
 
 function isValidAdminToken(token) {
-  if (!token) return false;
+  if (!token || typeof token !== 'string') return false;
+  if (revokedAdminTokens.has(token)) return false;
+
+  // 1. In-memory fast path
   const session = activeAdminTokens.get(token);
-  if (!session) return false;
-  if (Date.now() > session.expiresAt) {
-    activeAdminTokens.delete(token);
+  if (session) {
+    if (Date.now() > session.expiresAt) {
+      activeAdminTokens.delete(token);
+      return false;
+    }
+    return true;
+  }
+
+  // 2. Cryptographic signature check (survives container restarts & redeployments)
+  const parts = token.split('.');
+  if (parts.length !== 3) {
     return false;
   }
+  const [sessionId, expiresAtStr, sig] = parts;
+  const expiresAt = parseInt(expiresAtStr, 10);
+  if (isNaN(expiresAt) || Date.now() > expiresAt) {
+    return false;
+  }
+
+  const secret = getAdminTokenSecret();
+  const payload = `${sessionId}.${expiresAtStr}`;
+  const expectedSig = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return false;
+  }
+
+  // Re-cache in memory for fast lookup
+  activeAdminTokens.set(token, { expiresAt, sessionId });
   return true;
 }
 
@@ -803,6 +842,7 @@ router.post('/admin/logout', (req, res) => {
   const token = req.headers['x-admin-token'] || (req.headers['authorization']?.startsWith('Bearer ') ? req.headers['authorization'].slice(7) : null);
   if (token) {
     activeAdminTokens.delete(token);
+    revokedAdminTokens.add(token);
   }
   res.json({ success: true, message: 'Admin session terminated successfully.' });
 });

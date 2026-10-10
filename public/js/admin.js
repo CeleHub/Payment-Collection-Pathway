@@ -167,9 +167,14 @@ async function checkSessionAndLoad() {
         updateDashboardView(json);
         return true;
       }
+    } else if (res.status === 401 || res.status === 403) {
+      localStorage.removeItem('admin_token');
+      return false;
     }
-  } catch (e) {}
-  localStorage.removeItem('admin_token');
+  } catch (e) {
+    console.warn('Network issue while checking session:', e.message);
+    return false;
+  }
   return false;
 }
 
@@ -183,12 +188,18 @@ async function fetchAdminOverview() {
       headers
     });
 
-    if (res.status === 401 || res.status === 429) {
+    if (res.status === 401) {
       localStorage.removeItem('admin_token');
       showLogin();
       pinError.style.display = 'block';
       const errJson = await res.json().catch(() => ({}));
-      pinError.textContent = errJson.error || 'Session expired or unauthorized. Please authenticate again.';
+      pinError.textContent = errJson.error || 'Session expired. Please authenticate again.';
+      return;
+    }
+
+    if (res.status === 429) {
+      const errJson = await res.json().catch(() => ({}));
+      console.warn('Admin rate limited:', errJson.error);
       return;
     }
 
@@ -516,10 +527,14 @@ async function fetchLogs() {
     if (service) url += `&service=${encodeURIComponent(service)}`;
     if (search) url += `&search=${encodeURIComponent(search)}`;
 
-    const pin = localStorage.getItem('admin_pin') || '';
     const res = await fetch(url, {
-      headers: { 'x-admin-pin': pin }
+      headers: getAuthHeaders()
     });
+    if (res.status === 401) {
+      localStorage.removeItem('admin_token');
+      showLogin();
+      return;
+    }
     const json = await res.json();
 
     if (!json.success || !json.logs || json.logs.length === 0) {
@@ -573,15 +588,19 @@ document.getElementById('verifyForm').addEventListener('submit', async (e) => {
   btn.textContent = 'Verifying & Sending WhatsApp...';
 
   try {
-    const pin = localStorage.getItem('admin_pin');
     const res = await fetch(`/api/admin/verify/${ref}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-admin-pin': pin
+        ...getAuthHeaders()
       },
       body: JSON.stringify({ amount, remark })
     });
+    if (res.status === 401) {
+      localStorage.removeItem('admin_token');
+      showLogin();
+      return;
+    }
     const result = await res.json();
 
     if (result.success) {
@@ -637,15 +656,19 @@ document.getElementById('linkForm').addEventListener('submit', async (e) => {
   btn.textContent = 'Linking & Sending WhatsApp...';
 
   try {
-    const pin = localStorage.getItem('admin_pin');
     const res = await fetch('/api/admin/reassign', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-admin-pin': pin
+        ...getAuthHeaders()
       },
       body: JSON.stringify({ directRef, targetRef })
     });
+    if (res.status === 401) {
+      localStorage.removeItem('admin_token');
+      showLogin();
+      return;
+    }
     const result = await res.json();
 
     if (result.success) {
@@ -684,7 +707,6 @@ document.getElementById('phoneForm').addEventListener('submit', async (e) => {
   btn.textContent = 'Saving & Sending WhatsApp...';
 
   try {
-    const pin = localStorage.getItem('admin_pin');
     const parts = name.trim().split(/\s+/);
     const firstName = parts[0] || '';
     const lastName = parts.slice(1).join(' ') || '';
@@ -693,10 +715,15 @@ document.getElementById('phoneForm').addEventListener('submit', async (e) => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-admin-pin': pin
+        ...getAuthHeaders()
       },
       body: JSON.stringify({ phone, firstName, lastName, sendWhatsApp: true })
     });
+    if (res.status === 401) {
+      localStorage.removeItem('admin_token');
+      showLogin();
+      return;
+    }
     const result = await res.json();
 
     if (result.success) {
@@ -736,17 +763,19 @@ document.getElementById('personalForm')?.addEventListener('submit', async (e) =>
   btn.textContent = 'Excluding...';
 
   try {
-    const pin = localStorage.getItem('admin_pin');
-    const token = localStorage.getItem('admin_token');
     const res = await fetch(`/api/admin/exclude-personal/${ref}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-admin-pin': pin || '',
-        'x-admin-token': token || ''
+        ...getAuthHeaders()
       },
       body: JSON.stringify({ reason })
     });
+    if (res.status === 401) {
+      localStorage.removeItem('admin_token');
+      showLogin();
+      return;
+    }
     const result = await res.json();
 
     if (result.success) {
@@ -768,15 +797,15 @@ async function restorePersonalRecord(ref) {
   if (!confirm(`Restore transaction ${ref} back to verified donations? It will be added back to the total raised and live board.`)) return;
 
   try {
-    const pin = localStorage.getItem('admin_pin');
-    const token = localStorage.getItem('admin_token');
     const res = await fetch(`/api/admin/restore/${ref}`, {
       method: 'POST',
-      headers: {
-        'x-admin-pin': pin || '',
-        'x-admin-token': token || ''
-      }
+      headers: getAuthHeaders()
     });
+    if (res.status === 401) {
+      localStorage.removeItem('admin_token');
+      showLogin();
+      return;
+    }
     const result = await res.json();
 
     if (result.success) {
@@ -795,11 +824,15 @@ async function resendWhatsApp(ref) {
   if (!confirm(`Resend WhatsApp tribute link for ${ref}?`)) return;
 
   try {
-    const pin = localStorage.getItem('admin_pin');
     const res = await fetch(`/api/admin/resend-whatsapp/${ref}`, {
       method: 'POST',
-      headers: { 'x-admin-pin': pin }
+      headers: getAuthHeaders()
     });
+    if (res.status === 401) {
+      localStorage.removeItem('admin_token');
+      showLogin();
+      return;
+    }
     const result = await res.json();
 
     if (result.success) {
@@ -835,15 +868,15 @@ document.getElementById('deleteForm')?.addEventListener('submit', async (e) => {
   btn.textContent = 'Deleting...';
 
   try {
-    const pin = localStorage.getItem('admin_pin');
-    const token = localStorage.getItem('admin_token');
     const res = await fetch(`/api/admin/donation/${ref}`, {
       method: 'DELETE',
-      headers: {
-        'x-admin-pin': pin || '',
-        'x-admin-token': token || ''
-      }
+      headers: getAuthHeaders()
     });
+    if (res.status === 401) {
+      localStorage.removeItem('admin_token');
+      showLogin();
+      return;
+    }
     const result = await res.json();
 
     if (result.success) {
@@ -897,10 +930,14 @@ async function exportLogsTxt() {
   if (service) url += `&service=${encodeURIComponent(service)}`;
 
   try {
-    const pin = localStorage.getItem('admin_pin') || '';
     const res = await fetch(url, {
-      headers: { 'x-admin-pin': pin }
+      headers: getAuthHeaders()
     });
+    if (res.status === 401) {
+      localStorage.removeItem('admin_token');
+      showLogin();
+      return;
+    }
     const json = await res.json();
     if (!json.success || !json.logs) return alert('Failed to export logs');
 
@@ -1065,8 +1102,27 @@ function setupEventListeners() {
     showLogin();
   });
 
-  btnRefreshAll.addEventListener('click', () => {
-    fetchAdminOverview();
+  btnRefreshAll.addEventListener('click', async () => {
+    const icon = btnRefreshAll.querySelector('svg');
+    const textEl = document.getElementById('btnRefreshAllText') || btnRefreshAll.querySelector('span');
+    btnRefreshAll.disabled = true;
+    btnRefreshAll.classList.add('btn-refreshing');
+    if (icon) icon.classList.add('spin-icon');
+    if (textEl) textEl.textContent = 'Refreshing...';
+
+    try {
+      await fetchAdminOverview();
+      if (textEl) textEl.textContent = '✓ Updated';
+      setTimeout(() => {
+        if (textEl) textEl.textContent = 'Refresh';
+      }, 900);
+    } catch (e) {
+      if (textEl) textEl.textContent = 'Refresh';
+    } finally {
+      btnRefreshAll.disabled = false;
+      btnRefreshAll.classList.remove('btn-refreshing');
+      if (icon) icon.classList.remove('spin-icon');
+    }
   });
 
   document.getElementById('searchPending').addEventListener('input', renderPendingTable);
@@ -1076,7 +1132,32 @@ function setupEventListeners() {
 
   document.getElementById('logServiceFilter').addEventListener('change', fetchLogs);
   document.getElementById('searchLogs').addEventListener('input', fetchLogs);
-  document.getElementById('btnRefreshLogs').addEventListener('click', fetchLogs);
+
+  const btnRefreshLogs = document.getElementById('btnRefreshLogs');
+  if (btnRefreshLogs) {
+    btnRefreshLogs.addEventListener('click', async () => {
+      const icon = btnRefreshLogs.querySelector('svg');
+      const textEl = document.getElementById('btnRefreshLogsText') || btnRefreshLogs.querySelector('span');
+      btnRefreshLogs.disabled = true;
+      btnRefreshLogs.classList.add('btn-refreshing');
+      if (icon) icon.classList.add('spin-icon');
+      if (textEl) textEl.textContent = 'Refreshing...';
+
+      try {
+        await fetchLogs();
+        if (textEl) textEl.textContent = '✓ Updated';
+        setTimeout(() => {
+          if (textEl) textEl.textContent = 'Refresh';
+        }, 900);
+      } catch (e) {
+        if (textEl) textEl.textContent = 'Refresh';
+      } finally {
+        btnRefreshLogs.disabled = false;
+        btnRefreshLogs.classList.remove('btn-refreshing');
+        if (icon) icon.classList.remove('spin-icon');
+      }
+    });
+  }
   document.getElementById('btnExportLogs').addEventListener('click', exportLogsTxt);
 
   // Close modals on backdrop click

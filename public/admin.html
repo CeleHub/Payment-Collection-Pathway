@@ -52,6 +52,18 @@
       gap: 6px;
       flex-wrap: wrap;
     }
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .spin-icon {
+      animation: spin 0.7s linear infinite;
+      display: inline-block;
+    }
+    .btn-refreshing {
+      opacity: 0.85;
+      pointer-events: none;
+    }
   </style>
 </head>
 <body>
@@ -59,7 +71,7 @@
   <!-- ========================================== -->
   <!-- 1. PIN AUTHENTICATION SCREEN -->
   <!-- ========================================== -->
-  <div id="loginScreen">
+  <div id="loginScreen" style="display: none;">
     <div class="login-card">
       
       <!-- STEP 1: PASSWORD / PIN -->
@@ -127,9 +139,9 @@
         </div>
       </div>
       <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-        <button class="btn btn-secondary btn-sm" id="btnRefreshAll">
+        <button class="btn btn-secondary btn-sm" id="btnRefreshAll" title="Refresh Dashboard">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-          <span>Refresh</span>
+          <span id="btnRefreshAllText">Refresh</span>
         </button>
         <a href="/dashboard" class="btn btn-secondary btn-sm" target="_blank">
           <span>Public Board</span>
@@ -403,7 +415,10 @@
               <option value="system">System / Database</option>
             </select>
             <input type="text" id="searchLogs" placeholder="Search logs..." style="padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-size: 12.5px; max-width: 180px; height: 36px; background: rgba(11, 17, 32, 0.85); color: #fff;">
-            <button class="btn btn-secondary btn-sm" id="btnRefreshLogs">Refresh</button>
+            <button class="btn btn-secondary btn-sm" id="btnRefreshLogs" title="Refresh System Logs">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline-block; vertical-align: middle; margin-right: 4px;"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              <span id="btnRefreshLogsText">Refresh</span>
+            </button>
             <button class="btn btn-secondary btn-sm" id="btnExportLogs">Export .txt</button>
           </div>
         </div>
