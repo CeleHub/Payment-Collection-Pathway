@@ -547,18 +547,35 @@ textarea {
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-xs);
-  padding: 4px 10px;
-  font-size: 11.5px;
-  font-weight: 600;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 700;
   cursor: pointer;
   color: #93c5fd;
-  transition: all 0.15s ease;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 28px;
+  user-select: none;
 }
 
 .copy-btn:hover {
-  background: rgba(59, 130, 246, 0.2);
+  background: rgba(59, 130, 246, 0.25);
   border-color: #3b82f6;
   color: #ffffff;
+}
+
+.copy-btn:active {
+  transform: scale(0.95);
+}
+
+.copy-btn.copied {
+  background: #10b981 !important;
+  border-color: #10b981 !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.5);
 }
 
 .alert-callout {

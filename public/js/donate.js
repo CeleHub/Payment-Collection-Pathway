@@ -7,12 +7,13 @@ async function loadConfig() {
     const data = await res.json();
     currentConfig = data;
 
+    const honoreeEl = document.getElementById('honoreeTag');
+    if (honoreeEl) honoreeEl.textContent = 'Forever in our hearts';
+
     if (data.honoreeName) {
-      const honoreeEl = document.getElementById('honoreeTag');
-      if (honoreeEl) honoreeEl.textContent = `Tribute for ${data.honoreeName}`;
       const titleEl = document.getElementById('pageTitle');
-      if (titleEl) titleEl.textContent = `Donation & Tribute for ${data.honoreeName}`;
-      document.title = `Donation & Tribute for ${data.honoreeName}`;
+      if (titleEl) titleEl.textContent = `Donation towards the burial of our friend and brother ${data.honoreeName}`;
+      document.title = `Donation towards the burial of our friend and brother ${data.honoreeName}`;
     }
 
     if (data.bank) {
@@ -99,21 +100,58 @@ if (form) {
   });
 }
 
-// Clipboard Helper
-function copyToClipboard(elementId) {
+// Tactile Clipboard Helper with Instant On-Click Visual Feedback
+function copyToClipboard(elementId, btnElement) {
   const el = document.getElementById(elementId);
   if (!el) return;
   const text = el.textContent.trim();
-  navigator.clipboard.writeText(text).then(() => {
-    const btn = window.event?.target;
+
+  const btn = btnElement || (window.event ? (window.event.currentTarget || window.event.target) : null);
+
+  const applySuccessStyle = () => {
     if (btn) {
-      const oldText = btn.textContent;
-      btn.textContent = 'Copied!';
+      const origHtml = btn.innerHTML;
+      btn.innerHTML = '✓ Copied!';
+      btn.style.background = '#10b981';
+      btn.style.color = '#ffffff';
+      btn.style.borderColor = '#10b981';
+      btn.style.transform = 'scale(1.05)';
+
       setTimeout(() => {
-        btn.textContent = oldText;
-      }, 1500);
+        btn.innerHTML = origHtml;
+        btn.style.background = '';
+        btn.style.color = '';
+        btn.style.borderColor = '';
+        btn.style.transform = '';
+      }, 2000);
     }
-  });
+  };
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(applySuccessStyle).catch(() => {
+      fallbackCopyText(text, applySuccessStyle);
+    });
+  } else {
+    fallbackCopyText(text, applySuccessStyle);
+  }
+}
+
+function fallbackCopyText(text, callback) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.left = '-9999px';
+  ta.style.top = '-9999px';
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  try {
+    document.execCommand('copy');
+    if (callback) callback();
+  } catch (err) {
+    console.error('Fallback copy failed:', err);
+  }
+  document.body.removeChild(ta);
 }
 
 function closeModal() {

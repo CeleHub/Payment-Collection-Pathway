@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Personalize Your Tribute</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+  <title>Tribute towards the burial of our friend and brother</title>
   <link rel="stylesheet" href="/css/style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,12 +14,12 @@
     <!-- Header -->
     <header class="app-header">
       <div class="badge-tag">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--success);"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-        <span id="honoreeTag">Verified Donation Tribute</span>
+        <span style="font-size: 15px; margin-right: 4px;">🕊️</span>
+        <span id="honoreeTag">Forever in our hearts</span>
       </div>
-      <h1 class="app-title" id="pageTitle">Personalize Your Tribute</h1>
+      <h1 class="app-title" id="pageTitle">Tribute towards the burial of our friend and brother</h1>
       <p class="app-subtitle" id="pageSubtitle">
-        Your bank transfer has been received and verified. You can customize your public display nickname, personal remark, and heartfelt message below.
+        Your bank transfer has been received and verified. You can dedicate your preferred public display name and heartfelt condolences to be featured on the live memorial board.
       </p>
     </header>
 
@@ -32,7 +32,7 @@
         <div>
           <strong>Tribute Updated & Published Successfully</strong>
           <div style="font-weight: 400; font-size: 13px; color: var(--text-body); margin-top: 1px;">
-            Your changes are live and visible on the public memorial board.
+            Your tribute is live and visible on the public memorial board.
           </div>
         </div>
       </div>
@@ -70,33 +70,24 @@
         </div>
 
         <div class="immutable-note">
-          These financial details were ingested directly from the incoming PalmPay bank alert and are permanently locked to preserve data authenticity.
+          These financial details were verified directly from the incoming PalmPay bank alert and are permanently recorded to preserve authenticity.
         </div>
       </div>
 
       <!-- Mutable Tribute Form -->
       <form id="tributeForm">
-        <h2 style="font-size: 17px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 16px; color: var(--text-main);">
-          Custom Tribute Details
+        <h2 style="font-size: 18px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 16px; color: var(--text-main);">
+          Dedicate Your Personal Words
         </h2>
 
         <div class="form-grid">
-          <!-- Common Name / Nickname -->
+          <!-- Common Name / Nickname (Empty by Default) -->
           <div class="form-group full-width">
             <label for="nickname">
-              Public Display Name / Nickname <span style="color: var(--danger);">*</span>
-              <span class="label-desc">(How your name will appear publicly, e.g. "Mariam A." or "Uncle Emeka")</span>
+              Preferred Display Name / Nickname
+              <span class="label-desc">(Optional: e.g. "Big Sis", "Uncle Emeka" &mdash; Leave blank if you prefer your bank name)</span>
             </label>
-            <input type="text" id="nickname" name="nickname" placeholder="e.g. Mariam / Big Sis" required>
-          </div>
-
-          <!-- Remark / Description -->
-          <div class="form-group full-width">
-            <label for="remark">
-              Affiliation or Group Note
-              <span class="label-desc">(Optional tag, e.g. "Class of 2012 Alumni" or "Family Friend")</span>
-            </label>
-            <input type="text" id="remark" name="remark" placeholder="e.g. From the 2012 Alumni set">
+            <input type="text" id="nickname" name="nickname" placeholder="Leave empty to display bank name, or type a nickname">
           </div>
 
           <!-- Final Words to Honoree -->
@@ -110,13 +101,14 @@
         </div>
 
         <div style="margin-top: 24px; display: flex; flex-direction: column; gap: 12px;">
-          <button type="submit" class="btn btn-primary" id="saveBtn">
+          <button type="submit" class="btn btn-primary" id="saveBtn" style="font-weight: 700;">
             <span>Publish Tribute to Live Board</span>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
           </button>
           
-          <a href="/dashboard" class="btn btn-secondary">
-            <span>View Public Memorial Board</span>
+          <a href="/dashboard" class="btn btn-primary" style="font-weight: 700; background: linear-gradient(180deg, #1e3a8a 0%, #1e40af 100%);">
+            <span>View Records & Live Tributes</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
           </a>
         </div>
       </form>
@@ -132,12 +124,15 @@
       <p style="color: var(--text-muted); max-width: 440px; margin: 0 auto 24px; font-size: 14px;">
         We could not locate this donation reference in the database. Please ensure you clicked the exact magic link delivered to your WhatsApp number.
       </p>
-      <a href="/dashboard" class="btn btn-primary" style="display: inline-flex; width: auto; margin: 0 auto;">Return to Public Dashboard</a>
+      <a href="/dashboard" class="btn btn-primary" style="display: inline-flex; width: auto; margin: 0 auto; font-weight: 700;">Return to Public Dashboard</a>
     </div>
 
     <!-- Navigation link to live dashboard -->
-    <div class="nav-links">
-      <a href="/dashboard">View Records</a>
+    <div style="margin-top: 24px; text-align: center;">
+      <a href="/dashboard" class="btn btn-primary" style="width: 100%; font-weight: 700; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none;">
+        <span>View Records & Live Tributes</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+      </a>
     </div>
   </div>
 

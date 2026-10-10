@@ -38,12 +38,20 @@ async function loadTributeDetails() {
     currentHonoree = data.honoreeName || 'Our Honoree';
 
     // Update Header
-    document.getElementById('honoreeTag').textContent = `Tribute for ${currentHonoree}`;
-    document.getElementById('finalWordsLabel').innerHTML = `
-      Final Words to ${currentHonoree}
-      <span class="label-desc">(Your personal condolence, heartfelt memories, or message)</span>
-    `;
-    document.title = `Personalize Tribute for ${currentHonoree} - ${donation.reference_code}`;
+    const honoreeTagEl = document.getElementById('honoreeTag');
+    if (honoreeTagEl) honoreeTagEl.textContent = 'Forever in our hearts';
+
+    const pageTitleEl = document.getElementById('pageTitle');
+    if (pageTitleEl) pageTitleEl.textContent = `Tribute towards the burial of our friend and brother ${currentHonoree}`;
+
+    const finalWordsLabel = document.getElementById('finalWordsLabel');
+    if (finalWordsLabel) {
+      finalWordsLabel.innerHTML = `
+        Heartfelt Words to ${currentHonoree}
+        <span class="label-desc">(Your personal condolence, heartfelt memories, or message)</span>
+      `;
+    }
+    document.title = `Tribute for ${currentHonoree} - ${donation.reference_code}`;
 
     // Populate Locked Immutable Bank Records
     document.getElementById('dispSenderName').textContent = donation.sender_bank_name || 'Bank Donor';
@@ -63,10 +71,18 @@ async function loadTributeDetails() {
       document.getElementById('dispDate').innerHTML = `<span style="color: #797673;">Pending Transfer</span>`;
     }
 
-    // Populate Editable Inputs
-    document.getElementById('nickname').value = donation.nickname || '';
-    document.getElementById('remark').value = donation.remark || '';
-    document.getElementById('final_words').value = donation.final_words || '';
+    // Preferred name / nickname is EMPTY by default
+    const nicknameEl = document.getElementById('nickname');
+    if (nicknameEl) {
+      const isCustomNickname = donation.nickname && donation.nickname !== donation.first_name && donation.nickname !== donation.sender_bank_name;
+      nicknameEl.value = isCustomNickname ? donation.nickname : '';
+    }
+
+    // Populate Final Words
+    const finalWordsEl = document.getElementById('final_words');
+    if (finalWordsEl) {
+      finalWordsEl.value = donation.final_words || '';
+    }
 
   } catch (err) {
     console.error('Error fetching tribute data:', err);
@@ -90,10 +106,12 @@ if (form) {
     saveBtn.disabled = true;
     saveBtn.innerHTML = `<span>Saving changes...</span>`;
 
+    const nicknameVal = document.getElementById('nickname')?.value.trim() || '';
+    const finalWordsVal = document.getElementById('final_words')?.value.trim() || '';
+
     const payload = {
-      nickname: document.getElementById('nickname').value.trim(),
-      remark: document.getElementById('remark').value.trim(),
-      final_words: document.getElementById('final_words').value.trim()
+      nickname: nicknameVal,
+      final_words: finalWordsVal
     };
 
     try {
@@ -136,4 +154,3 @@ if (form) {
 
 // Initial Load
 loadTributeDetails();
-

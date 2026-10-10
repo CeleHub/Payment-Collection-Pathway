@@ -84,7 +84,7 @@ router.post(['/pledge', '/donations/pledge'], async (req, res) => {
       first_name: cleanFirst,
       last_name: cleanLast,
       sender_bank_name: `${cleanFirst} ${cleanLast}`,
-      nickname: cleanFirst,
+      nickname: '',
       whatsapp_number: cleanPhone,
       preferred_channel: 'whatsapp'
     });

@@ -21,11 +21,13 @@ async function fetchDashboardData() {
     currentHonoree = data.honoreeName || 'Our Honoree';
     lastFetchTime = new Date();
 
-    // Update Header & Column
-    document.getElementById('honoreeTag').textContent = `Tributes & Fund for ${currentHonoree}`;
-    document.getElementById('pageTitle').textContent = `Memorial Fund & Tributes for ${currentHonoree}`;
+    // Update Header & Memorial Column
+    const honoreeEl = document.getElementById('honoreeTag');
+    if (honoreeEl) honoreeEl.textContent = 'Forever in our hearts';
+
+    document.getElementById('pageTitle').textContent = `Donation towards the burial of our friend and brother ${currentHonoree}`;
     document.getElementById('thFinalWords').innerHTML = `Final Words to <strong>${currentHonoree}</strong>`;
-    document.title = `Live Tributes for ${currentHonoree}`;
+    document.title = `Donation towards the burial of our friend and brother ${currentHonoree}`;
 
     // Update Stats
     const totalAmount = data.stats?.total_amount || 0;
@@ -44,7 +46,7 @@ async function fetchDashboardData() {
     console.error('Error fetching dashboard data:', err);
     document.getElementById('tableBody').innerHTML = `
       <tr>
-        <td colspan="7" style="text-align: center; color: #d83b01; padding: 30px;">
+        <td colspan="6" style="text-align: center; color: #f87171; padding: 30px;">
           Failed to load live data. Please check your connection and refresh.
         </td>
       </tr>
@@ -70,7 +72,7 @@ function renderTable(donations) {
     `;
 
     if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="7">${emptyHtml}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6">${emptyHtml}</td></tr>`;
     }
     if (mobileFeed) {
       mobileFeed.innerHTML = emptyHtml;
@@ -78,7 +80,7 @@ function renderTable(donations) {
     return;
   }
 
-  // 1. Render Desktop Table
+  // 1. Render Desktop Table (6 Columns: #, Donor, Preferred Name, Amount, Final Words, Date)
   if (tbody) {
     tbody.innerHTML = donations.map((item, index) => {
       const formattedAmount = `${currentCurrency}${Number(item.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -89,7 +91,10 @@ function renderTable(donations) {
         minute: '2-digit'
       }) : 'Verified';
 
-      const remarkText = item.remark ? `<span style="font-size: 13px; color: var(--text-body);">${escapeHtml(item.remark)}</span>` : '<span style="color: var(--text-light);">—</span>';
+      const nicknameDisplay = item.nickname
+        ? `<span style="font-weight: 600; color: #93c5fd; font-size: 13px; background: rgba(37, 99, 235, 0.15); padding: 2px 8px; border-radius: var(--radius-xs); border: 1px solid rgba(59, 130, 246, 0.3);">${escapeHtml(item.nickname)}</span>`
+        : `<span style="color: var(--text-light); font-size: 13px;">—</span>`;
+
       const finalWordsText = item.final_words 
         ? `<div class="tribute-quote">"${escapeHtml(item.final_words)}"</div>` 
         : '<span style="color: var(--text-light);">—</span>';
@@ -100,11 +105,8 @@ function renderTable(donations) {
           <td>
             <div style="font-weight: 700; color: var(--text-main); font-size: 13.5px;">${escapeHtml(item.sender_bank_name)}</div>
           </td>
-          <td>
-            <span style="font-weight: 600; color: #93c5fd; font-size: 13px; background: rgba(37, 99, 235, 0.15); padding: 2px 8px; border-radius: var(--radius-xs); border: 1px solid rgba(59, 130, 246, 0.3);">${escapeHtml(item.nickname)}</span>
-          </td>
+          <td>${nicknameDisplay}</td>
           <td class="amount-cell">${formattedAmount}</td>
-          <td>${remarkText}</td>
           <td>${finalWordsText}</td>
           <td>
             <span class="pill pill-green" style="padding: 2px 8px; font-size: 11px;">${dateFormatted}</span>
@@ -140,7 +142,7 @@ function renderTable(donations) {
               <div class="donor-avatar">${initials}</div>
               <div class="donor-names">
                 <div class="donor-bank-name">${escapeHtml(item.sender_bank_name)}</div>
-                <div class="donor-nickname-tag">${escapeHtml(item.nickname || '')}</div>
+                ${item.nickname ? `<div class="donor-nickname-tag">${escapeHtml(item.nickname)}</div>` : ''}
               </div>
             </div>
             <div class="donor-amount-badge">${formattedAmount}</div>
@@ -150,8 +152,7 @@ function renderTable(donations) {
               "${escapeHtml(item.final_words)}"
             </div>
           ` : ''}
-          <div class="mobile-card-footer">
-            <span>${escapeHtml(item.remark || 'Direct Tribute')}</span>
+          <div class="mobile-card-footer" style="justify-content: flex-end;">
             <span>${dateFormatted}</span>
           </div>
         </div>
@@ -179,49 +180,11 @@ document.getElementById('searchInput').addEventListener('input', (e) => {
     return (
       (item.sender_bank_name && item.sender_bank_name.toLowerCase().includes(query)) ||
       (item.nickname && item.nickname.toLowerCase().includes(query)) ||
-      (item.remark && item.remark.toLowerCase().includes(query)) ||
       (item.final_words && item.final_words.toLowerCase().includes(query))
     );
   });
 
   renderTable(filtered);
-});
-
-// CSV Export
-document.getElementById('exportBtn').addEventListener('click', () => {
-  if (allDonations.length === 0) {
-    alert('No records available to export.');
-    return;
-  }
-
-  const headers = [
-    '#',
-    'Name of Sender (From Bank Transfer)',
-    'Common Name / Nickname',
-    'Amount',
-    'Remark',
-    `Final Words to ${currentHonoree}`,
-    'Date Verified'
-  ];
-
-  const rows = allDonations.map((item, idx) => [
-    idx + 1,
-    `"${(item.sender_bank_name || '').replace(/"/g, '""')}"`,
-    `"${(item.nickname || '').replace(/"/g, '""')}"`,
-    item.amount,
-    `"${(item.remark || '').replace(/"/g, '""')}"`,
-    `"${(item.final_words || '').replace(/"/g, '""')}"`,
-    `"${item.verified_at || ''}"`
-  ]);
-
-  const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-  const encodedUri = encodeURI(csvContent);
-  const link = document.createElement('a');
-  link.setAttribute('href', encodedUri);
-  link.setAttribute('download', `tributes_${currentHonoree.replace(/\s+/g, '_')}.csv`);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
 });
 
 // Manual Refresh
@@ -249,4 +212,3 @@ setInterval(fetchDashboardData, 15000);
 
 // Initial Load
 fetchDashboardData();
-

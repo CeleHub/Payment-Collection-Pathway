@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
-  <title>Donation & Tribute Portal</title>
+  <title>Donation towards the burial of our friend and brother</title>
   <link rel="stylesheet" href="/css/style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,10 +14,10 @@
     <!-- Header -->
     <header class="app-header">
       <div class="badge-tag">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary-accent);"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-        <span id="honoreeTag">Official Memorial Fund & Tribute Portal</span>
+        <span style="font-size: 15px; margin-right: 4px;">🕊️</span>
+        <span id="honoreeTag">Forever in our hearts</span>
       </div>
-      <h1 class="app-title" id="pageTitle">Donation & Tribute Portal</h1>
+      <h1 class="app-title" id="pageTitle">Donation towards the burial of our friend and brother</h1>
       <p class="app-subtitle" id="pageSubtitle">
         Register your details below, complete your bank transfer, and instantly receive your personal WhatsApp link to dedicate a heartfelt tribute on the public memorial board.
       </p>
@@ -47,9 +47,9 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
         </div>
         <div class="warning-content">
-          <strong>Accuracy Notice for Automated Reconciliation:</strong>
+          <strong>Accuracy Notice for Automated confirmation of donation:</strong>
           <p style="margin-top: 4px; font-size: 13px;">
-            Please provide your <strong>First Name</strong> and <strong>Last Name</strong> exactly as registered on your bank account. Our automated system matches your transfer in real time to instantly confirm your transfer, record it and deliver your tribute link via WhatsApp.
+            Please provide your <strong>First Name</strong> and <strong>Last Name</strong> exactly as registered on your bank account. Our automated system matches your transfer in real time to instantly deliver your tribute link via WhatsApp.
           </p>
         </div>
       </div>
@@ -80,7 +80,7 @@
           <div class="form-group full-width">
             <label for="whatsapp_number">
               WhatsApp Phone Number <span style="color: var(--danger);">*</span>
-              <span class="label-desc">(Your tribute link is sent here immediately upon transfer confirmation)</span>
+              <span class="label-desc">(Your tribute link is sent here immediately upon transfer)</span>
             </label>
             <input type="tel" id="whatsapp_number" name="whatsapp_number" placeholder="e.g. 08012345678 or +234..." required autocomplete="tel">
           </div>
@@ -96,11 +96,11 @@
       </form>
     </div>
 
-    <!-- Navigation link to live dashboard -->
-    <div class="nav-links">
-      <a href="/dashboard" style="display: inline-flex; align-items: center; gap: 8px;">
-        <span>View Records</span>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+    <!-- Prominent Bold View Records Button -->
+    <div style="margin-top: 20px;">
+      <a href="/dashboard" class="btn btn-primary" style="width: 100%; font-weight: 700; font-size: 15px; letter-spacing: -0.01em; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none;">
+        <span>View Records & Tributes</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
       </a>
     </div>
   </div>
@@ -127,7 +127,7 @@
           <span class="bank-label">Account Number</span>
           <span class="bank-val">
             <span id="modalAccountNum" style="font-family: var(--font-mono); font-size: 16px; letter-spacing: 0.05em; color: #fff;">8012345678</span>
-            <button class="copy-btn" type="button" onclick="copyToClipboard('modalAccountNum')">Copy</button>
+            <button class="copy-btn" type="button" onclick="copyToClipboard('modalAccountNum', this)">Copy</button>
           </span>
         </div>
         <div class="bank-row">
@@ -138,14 +138,14 @@
           <span class="bank-label" style="font-weight: 600; color: #93c5fd;">Reference / Narration</span>
           <span class="bank-val" style="color: #60a5fa;">
             <span id="modalRefCode" style="font-family: var(--font-mono); font-weight: 700;">DON-XXXX</span>
-            <button class="copy-btn" type="button" onclick="copyToClipboard('modalRefCode')">Copy</button>
+            <button class="copy-btn" type="button" onclick="copyToClipboard('modalRefCode', this)">Copy</button>
           </span>
         </div>
       </div>
 
       <div class="alert-callout">
         <strong>Automated Real-Time Confirmation:</strong><br>
-        Transfer from your banking app. Once received, the system auto-reconciles your transfer and sends your personal WhatsApp link to dedicate your tribute.
+        Send any amount from your banking app. Once received, our system auto-reconciles your transfer and sends your personal WhatsApp link to dedicate your tribute.
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 24px;">

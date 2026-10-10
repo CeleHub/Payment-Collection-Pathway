@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
-  <title>Memorial Fund & Live Tribute Board</title>
+  <title>Donation towards the burial of our friend and brother</title>
   <link rel="stylesheet" href="/css/style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,12 +14,12 @@
     <!-- Header -->
     <header class="app-header">
       <div class="badge-tag">
-        <span class="pulse-dot"></span>
-        <span id="honoreeTag">Live Memorial Fund & Tribute Board</span>
+        <span style="font-size: 15px; margin-right: 4px;">🕊️</span>
+        <span id="honoreeTag">Forever in our hearts</span>
       </div>
-      <h1 class="app-title" id="pageTitle">Memorial Fund & Tribute Board</h1>
+      <h1 class="app-title" id="pageTitle">Donation towards the burial of our friend and brother</h1>
       <p class="app-subtitle" id="pageSubtitle">
-        All verified contributions, personal remarks, and heartfelt tributes. Automatically reconciled in real time upon bank transfer arrival.
+        All verified contributions and heartfelt tributes. Automatically reconciled in real time upon bank transfer arrival.
       </p>
     </header>
 
@@ -62,7 +62,7 @@
         <span class="search-icon">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         </span>
-        <input type="text" id="searchInput" placeholder="Search by donor name, nickname, or remarks...">
+        <input type="text" id="searchInput" placeholder="Search by donor name, nickname, or tribute message...">
       </div>
 
       <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
@@ -74,11 +74,7 @@
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
           <span>Refresh</span>
         </button>
-        <button class="btn btn-secondary btn-sm" id="exportBtn">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span>Export CSV</span>
-        </button>
-        <a href="/donate" class="btn btn-primary btn-sm">
+        <a href="/donate" class="btn btn-primary btn-sm" style="font-weight: 700;">
           <span>+ Make a Donation</span>
         </a>
       </div>
@@ -93,14 +89,13 @@
             <th>Donor (Bank Record)</th>
             <th>Preferred Name / Nickname</th>
             <th>Amount</th>
-            <th>Remark</th>
             <th id="thFinalWords">Final Words to Honoree</th>
             <th>Verified Date</th>
           </tr>
         </thead>
         <tbody id="tableBody">
           <tr>
-            <td colspan="7" style="text-align: center; padding: 48px; color: var(--text-muted);">
+            <td colspan="6" style="text-align: center; padding: 48px; color: var(--text-muted);">
               Loading verified records...
             </td>
           </tr>
@@ -118,8 +113,8 @@
     <!-- Clean Public Navigation Footer (NO admin or whatsapp links) -->
     <div style="text-align: center; margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--border);">
       <div style="margin-bottom: 12px;">
-        <a href="/donate" class="btn btn-primary" style="display: inline-flex; width: auto;">
-          <span>+ Make a Donation</span>
+        <a href="/donate" class="btn btn-primary" style="display: inline-flex; width: auto; font-weight: 700;">
+          <span>+ Make a Donation & Dedicate a Tribute</span>
         </a>
       </div>
       <p style="font-size: 12.5px; color: var(--text-light); margin: 0;">
