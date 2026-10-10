@@ -165,10 +165,71 @@ async function runAdminTests() {
       phone: linkRes.body.record.whatsapp_number
     });
 
-    // 8. Clean up test records
-    console.log('\nStep 8: Cleaning up test records...');
+    // 8. Test Exclude Personal Transaction & Restore
+    console.log('\nStep 8: Testing personal non-donation transfer exclusion and restore...');
+    const personalAlert = await dbService.createDirectVerifiedDonation({
+      sender_bank_name: 'PERSONAL SENDER FRIEND',
+      amount: 50000,
+      rawAlert: 'Personal funds transfer alert'
+    });
+    const personalRef = personalAlert.reference_code;
+    console.log(`Created test direct transfer for personal money: ${personalRef} (₦50,000)`);
+
+    // Check stats before exclusion
+    const overviewBefore = await request('GET', '/api/admin/overview', null, { 'x-admin-pin': '7788' });
+    const totalBefore = overviewBefore.body.stats?.total_amount || 0;
+
+    // Exclude as personal
+    console.log(`Excluding ${personalRef} as personal transaction...`);
+    const excludeRes = await request('POST', `/api/admin/exclude-personal/${personalRef}`, {
+      reason: 'Personal transfer from friend'
+    }, { 'x-admin-pin': '7788' });
+
+    if (excludeRes.status !== 200 || !excludeRes.body.success) {
+      throw new Error(`Failed to exclude personal transfer: ${JSON.stringify(excludeRes.body)}`);
+    }
+    console.log('✅ Excluded transaction successfully.');
+
+    // Check stats after exclusion
+    const overviewAfter = await request('GET', '/api/admin/overview', null, { 'x-admin-pin': '7788' });
+    const totalAfter = overviewAfter.body.stats?.total_amount || 0;
+    if (totalBefore - totalAfter !== 50000) {
+      throw new Error(`Expected total_amount to decrease by 50000, was ${totalBefore} now ${totalAfter}`);
+    }
+    console.log(`✅ Total amount was immediately deducted by ₦50,000 (from ${totalBefore} to ${totalAfter}).`);
+
+    // Verify it is in personal array
+    const personalRecord = (overviewAfter.body.personal || []).find(p => p.reference_code === personalRef);
+    if (!personalRecord) {
+      throw new Error(`Expected ${personalRef} to appear in personal list.`);
+    }
+    console.log(`✅ Transaction ${personalRef} found in admin personal list with reason: ${personalRecord.remark}`);
+
+    // Verify it is NOT on the public dashboard
+    const publicRes = await request('GET', '/api/donations/public');
+    const publicList = publicRes.body?.donations || [];
+    if (publicList.some(d => d.reference_code === personalRef)) {
+      throw new Error(`Security/Privacy failure: Excluded transaction ${personalRef} found on public board!`);
+    }
+    console.log(`✅ Verified excluded transaction is 100% hidden from the public feed.`);
+
+    // Test Restore
+    console.log(`Testing restoration of ${personalRef} back to verified donations...`);
+    const restoreRes = await request('POST', `/api/admin/restore/${personalRef}`, {}, { 'x-admin-pin': '7788' });
+    if (restoreRes.status !== 200 || !restoreRes.body.success) {
+      throw new Error(`Failed to restore personal transfer: ${JSON.stringify(restoreRes.body)}`);
+    }
+    const overviewRestored = await request('GET', '/api/admin/overview', null, { 'x-admin-pin': '7788' });
+    if (overviewRestored.body.stats?.total_amount !== totalBefore) {
+      throw new Error(`Expected total_amount to be restored to ${totalBefore}, got ${overviewRestored.body.stats?.total_amount}`);
+    }
+    console.log(`✅ Transaction successfully restored to verified donations and total raised!`);
+
+    // 9. Clean up test records
+    console.log('\nStep 9: Cleaning up test records...');
     await request('DELETE', `/api/admin/donation/${testRef}`, {}, { 'x-admin-pin': '7788' });
     await request('DELETE', `/api/admin/donation/${targetRef}`, {}, { 'x-admin-pin': '7788' });
+    await request('DELETE', `/api/admin/donation/${personalRef}`, {}, { 'x-admin-pin': '7788' });
     console.log('✅ Cleaned up test records.');
 
     console.log('\n🎉 ALL PHASE 3 ADMIN DASHBOARD TESTS PASSED SUCCESSFULLY! 🚀\n');

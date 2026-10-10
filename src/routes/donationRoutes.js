@@ -548,6 +548,7 @@ router.get('/admin/overview', requireAdminPin, async (req, res) => {
       pending: data.pending,
       unlinked: data.unlinked,
       verified: data.verified,
+      personal: data.personal,
       system: {
         whatsapp: waStatus,
         imap: {
@@ -700,13 +701,60 @@ router.post('/admin/resend-whatsapp/:ref', requireAdminPin, async (req, res) => 
   }
 });
 
-// Admin Delete Record
+// Admin Exclude Personal Transaction (Removes from total raised & public dashboard)
+router.post('/admin/exclude-personal/:ref', requireAdminPin, async (req, res) => {
+  try {
+    const ref = req.params.ref.toUpperCase();
+    const reason = req.body.reason || 'Personal non-donation transfer from account owner';
+    const record = await dbService.markDonationAsPersonal(ref, reason);
+
+    if (!record) {
+      return res.status(404).json({ success: false, error: `Record with reference ${ref} not found.` });
+    }
+
+    await dbService.addSystemLog('admin', 'warn', `Admin marked transfer ${ref} (₦${record.amount}) as personal (excluded from total raised)`);
+
+    res.json({
+      success: true,
+      message: `Transaction ${ref} (₦${record.amount}) marked as personal. It has been deducted from the total raised and removed from the public board.`,
+      record
+    });
+  } catch (err) {
+    console.error('Error marking as personal:', err);
+    res.status(500).json({ success: false, error: err.message || 'Failed to exclude personal transaction.' });
+  }
+});
+
+// Admin Restore Excluded Personal Transaction Back to Verified Donations
+router.post('/admin/restore/:ref', requireAdminPin, async (req, res) => {
+  try {
+    const ref = req.params.ref.toUpperCase();
+    const record = await dbService.restorePersonalDonation(ref);
+
+    if (!record) {
+      return res.status(404).json({ success: false, error: `Record with reference ${ref} not found.` });
+    }
+
+    await dbService.addSystemLog('admin', 'info', `Admin restored transfer ${ref} (₦${record.amount}) back to verified donations`);
+
+    res.json({
+      success: true,
+      message: `Transaction ${ref} restored to verified donations. Added back to the total raised and live board.`,
+      record
+    });
+  } catch (err) {
+    console.error('Error restoring transaction:', err);
+    res.status(500).json({ success: false, error: err.message || 'Failed to restore transaction.' });
+  }
+});
+
+// Admin Delete Record Permanently
 router.delete('/admin/donation/:ref', requireAdminPin, async (req, res) => {
   try {
     const ref = req.params.ref.toUpperCase();
     await dbService.deleteDonationByReference(ref);
 
-    await dbService.addSystemLog('admin', 'warn', `Admin deleted record ${ref}`);
+    await dbService.addSystemLog('admin', 'warn', `Admin permanently deleted record ${ref}`);
 
     res.json({
       success: true,

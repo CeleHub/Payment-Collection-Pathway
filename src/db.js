@@ -370,6 +370,29 @@ if (isPostgres) {
       return { changes: res.rowCount };
     },
 
+    markDonationAsPersonal: async (refCode, reason = 'Marked as personal non-donation transfer') => {
+      const sql = `
+        UPDATE donations
+        SET status = 'personal',
+            remark = COALESCE($1, remark)
+        WHERE LOWER(reference_code) = LOWER($2)
+        RETURNING *
+      `;
+      const res = await pool.query(sql, [reason, refCode]);
+      return formatRow(res.rows[0]);
+    },
+
+    restorePersonalDonation: async (refCode) => {
+      const sql = `
+        UPDATE donations
+        SET status = 'verified'
+        WHERE LOWER(reference_code) = LOWER($1)
+        RETURNING *
+      `;
+      const res = await pool.query(sql, [refCode]);
+      return formatRow(res.rows[0]);
+    },
+
     getPublicVerifiedDonations: async () => {
       const sql = `
         SELECT 
@@ -412,14 +435,16 @@ if (isPostgres) {
           COUNT(CASE WHEN status = 'verified' THEN 1 END)::int as verified_count,
           COALESCE(SUM(CASE WHEN status = 'verified' THEN amount END), 0)::float as total_amount,
           COUNT(CASE WHEN status = 'pending' THEN 1 END)::int as pending_count,
-          COUNT(CASE WHEN status = 'verified' AND (preferred_channel = 'direct' OR whatsapp_number IS NULL OR whatsapp_number = '') THEN 1 END)::int as unlinked_count
+          COUNT(CASE WHEN status = 'verified' AND (preferred_channel = 'direct' OR whatsapp_number IS NULL OR whatsapp_number = '') THEN 1 END)::int as unlinked_count,
+          COUNT(CASE WHEN status = 'personal' THEN 1 END)::int as personal_count
         FROM donations
       `;
-      const [statsRes, pendingRes, unlinkedRes, verifiedRes] = await Promise.all([
+      const [statsRes, pendingRes, unlinkedRes, verifiedRes, personalRes] = await Promise.all([
         pool.query(statsSql),
         pool.query(`SELECT * FROM donations WHERE status = 'pending' ORDER BY id DESC LIMIT 150`),
         pool.query(`SELECT * FROM donations WHERE status = 'verified' AND (preferred_channel = 'direct' OR whatsapp_number IS NULL OR whatsapp_number = '') ORDER BY id DESC LIMIT 150`),
-        pool.query(`SELECT * FROM donations WHERE status = 'verified' ORDER BY verified_at DESC, id DESC LIMIT 200`)
+        pool.query(`SELECT * FROM donations WHERE status = 'verified' ORDER BY verified_at DESC, id DESC LIMIT 200`),
+        pool.query(`SELECT * FROM donations WHERE status = 'personal' ORDER BY id DESC LIMIT 150`)
       ]);
 
       return {
@@ -427,11 +452,13 @@ if (isPostgres) {
           verified_count: parseInt(statsRes.rows[0]?.verified_count || 0, 10),
           total_amount: parseFloat(statsRes.rows[0]?.total_amount || 0),
           pending_count: parseInt(statsRes.rows[0]?.pending_count || 0, 10),
-          unlinked_count: parseInt(statsRes.rows[0]?.unlinked_count || 0, 10)
+          unlinked_count: parseInt(statsRes.rows[0]?.unlinked_count || 0, 10),
+          personal_count: parseInt(statsRes.rows[0]?.personal_count || 0, 10)
         },
         pending: pendingRes.rows.map(formatRow),
         unlinked: unlinkedRes.rows.map(formatRow),
-        verified: verifiedRes.rows.map(formatRow)
+        verified: verifiedRes.rows.map(formatRow),
+        personal: personalRes.rows.map(formatRow)
       };
     },
 
@@ -874,6 +901,26 @@ if (isPostgres) {
       });
     },
 
+    markDonationAsPersonal: (refCode, reason = 'Marked as personal non-donation transfer') => {
+      return new Promise((resolve, reject) => {
+        const sql = `UPDATE donations SET status = 'personal', remark = COALESCE(?, remark) WHERE LOWER(reference_code) = LOWER(?)`;
+        db.run(sql, [reason, refCode], function (err) {
+          if (err) return reject(err);
+          dbService.getDonationByReference(refCode).then(resolve).catch(reject);
+        });
+      });
+    },
+
+    restorePersonalDonation: (refCode) => {
+      return new Promise((resolve, reject) => {
+        const sql = `UPDATE donations SET status = 'verified' WHERE LOWER(reference_code) = LOWER(?)`;
+        db.run(sql, [refCode], function (err) {
+          if (err) return reject(err);
+          dbService.getDonationByReference(refCode).then(resolve).catch(reject);
+        });
+      });
+    },
+
     getPublicVerifiedDonations: () => {
       return new Promise((resolve, reject) => {
         const sql = `
@@ -928,7 +975,8 @@ if (isPostgres) {
             COUNT(CASE WHEN status = 'verified' THEN 1 END) as verified_count,
             COALESCE(SUM(CASE WHEN status = 'verified' THEN amount END), 0) as total_amount,
             COUNT(CASE WHEN status = 'pending' THEN 1 END) as pending_count,
-            COUNT(CASE WHEN status = 'verified' AND (preferred_channel = 'direct' OR whatsapp_number IS NULL OR whatsapp_number = '') THEN 1 END) as unlinked_count
+            COUNT(CASE WHEN status = 'verified' AND (preferred_channel = 'direct' OR whatsapp_number IS NULL OR whatsapp_number = '') THEN 1 END) as unlinked_count,
+            COUNT(CASE WHEN status = 'personal' THEN 1 END) as personal_count
           FROM donations
         `;
         db.get(statsSql, [], (err, statsRow) => {
@@ -939,16 +987,21 @@ if (isPostgres) {
               if (uErr) return reject(uErr);
               db.all(`SELECT * FROM donations WHERE status = 'verified' ORDER BY verified_at DESC, id DESC LIMIT 200`, [], (vErr, vRows) => {
                 if (vErr) return reject(vErr);
-                resolve({
-                  stats: {
-                    verified_count: parseInt(statsRow?.verified_count || 0, 10),
-                    total_amount: parseFloat(statsRow?.total_amount || 0),
-                    pending_count: parseInt(statsRow?.pending_count || 0, 10),
-                    unlinked_count: parseInt(statsRow?.unlinked_count || 0, 10)
-                  },
-                  pending: (pRows || []).map(formatRow),
-                  unlinked: (uRows || []).map(formatRow),
-                  verified: (vRows || []).map(formatRow)
+                db.all(`SELECT * FROM donations WHERE status = 'personal' ORDER BY id DESC LIMIT 150`, [], (persErr, persRows) => {
+                  if (persErr) return reject(persErr);
+                  resolve({
+                    stats: {
+                      verified_count: parseInt(statsRow?.verified_count || 0, 10),
+                      total_amount: parseFloat(statsRow?.total_amount || 0),
+                      pending_count: parseInt(statsRow?.pending_count || 0, 10),
+                      unlinked_count: parseInt(statsRow?.unlinked_count || 0, 10),
+                      personal_count: parseInt(statsRow?.personal_count || 0, 10)
+                    },
+                    pending: (pRows || []).map(formatRow),
+                    unlinked: (uRows || []).map(formatRow),
+                    verified: (vRows || []).map(formatRow),
+                    personal: (persRows || []).map(formatRow)
+                  });
                 });
               });
             });

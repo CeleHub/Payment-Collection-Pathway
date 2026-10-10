@@ -465,6 +465,26 @@ textarea {
   background: rgba(239, 68, 68, 0.2);
 }
 
+.btn-personal {
+  background: var(--warning-bg);
+  color: #fbbf24;
+  border-color: var(--warning-border);
+}
+.btn-personal:hover {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fde68a;
+}
+
+.btn-restore {
+  background: rgba(99, 102, 241, 0.15);
+  color: #a5b4fc;
+  border-color: rgba(99, 102, 241, 0.35);
+}
+.btn-restore:hover {
+  background: rgba(99, 102, 241, 0.28);
+  color: #c7d2fe;
+}
+
 /* --------------------------------------------------------------------------
    Bank Transfer Modal & Payment Remittance Voucher
    -------------------------------------------------------------------------- */

@@ -163,6 +163,16 @@
           <div class="stat-value" id="statUnlinkedCount">0</div>
         </div>
       </div>
+
+      <div class="stat-card">
+        <div class="stat-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #f59e0b;"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7.5" r="4"/><line x1="18" y1="8" x2="23" y2="13"/><line x1="23" y1="8" x2="18" y2="13"/></svg>
+        </div>
+        <div class="stat-info">
+          <h3>Personal / Excluded</h3>
+          <div class="stat-value" id="statPersonalCount" style="color: #f59e0b;">0</div>
+        </div>
+      </div>
     </div>
 
     <!-- Navigation Tabs -->
@@ -178,6 +188,10 @@
       <button class="tab-btn" data-tab="verifiedTab">
         <span>Verified Donors & Tributes</span>
         <span class="tab-counter" id="badgeVerified">0</span>
+      </button>
+      <button class="tab-btn" data-tab="personalTab">
+        <span>Personal / Excluded</span>
+        <span class="tab-counter" id="badgePersonal">0</span>
       </button>
       <button class="tab-btn" data-tab="logsTab">
         <span>System & WhatsApp Logs</span>
@@ -296,6 +310,43 @@
           </table>
         </div>
       </div>
+    <!-- Tab: Personal / Excluded Transfers -->
+    <div id="personalTab" class="tab-pane">
+      <div class="card">
+        <div class="toolbar">
+          <div class="search-box">
+            <span class="search-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            </span>
+            <input type="text" id="searchPersonal" placeholder="Filter personal transactions...">
+          </div>
+          <div style="font-size: 13px; color: var(--text-muted);">
+            Personal bank transfers received into your account. These are strictly excluded from the total raised and hidden from public view.
+          </div>
+        </div>
+
+        <div class="table-responsive" style="margin-bottom: 0;">
+          <table>
+            <thead>
+              <tr>
+                <th>Reference</th>
+                <th>Bank Sender</th>
+                <th>Amount (Excluded)</th>
+                <th>Exclusion Reason / Alert</th>
+                <th>Received At</th>
+                <th style="text-align: right;">Manage</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyPersonal">
+              <tr>
+                <td colspan="6" style="text-align: center; padding: 32px; color: var(--text-muted);">
+                  Loading personal transfers...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
 
     <!-- Tab 4: System Audit Logs -->
@@ -405,6 +456,27 @@
         <div style="display: flex; justify-content: flex-end; gap: 8px;">
           <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('phoneModal')">Cancel</button>
           <button type="submit" class="btn btn-primary btn-sm" id="btnConfirmPhone">Save & Send WhatsApp</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Exclude Personal Transaction -->
+  <div id="personalModal" class="modal-overlay" style="display: none;">
+    <div class="modal-content">
+      <h3 class="modal-title" style="font-size: 18px; font-weight: 800; margin-bottom: 4px; color: var(--text-main);">Exclude Personal Transaction</h3>
+      <p class="modal-subtitle" id="personalModalSubtitle" style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">
+        Excluding this transaction will immediately deduct it from the total raised and hide it from the public dashboard.
+      </p>
+      <form id="personalForm">
+        <input type="hidden" id="personalRef">
+        <div style="margin-bottom: 16px;">
+          <label style="font-size: 12.5px; font-weight: 600; display: block; margin-bottom: 6px;">Exclusion Reason (Internal Accounting Note):</label>
+          <input type="text" id="personalReason" value="Personal non-donation transfer from account owner" required>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 8px;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('personalModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="btnConfirmPersonal" style="background: #d97706; border-color: #d97706;">Confirm & Exclude from Total</button>
         </div>
       </form>
     </div>

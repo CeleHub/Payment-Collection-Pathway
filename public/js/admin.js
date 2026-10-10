@@ -10,6 +10,7 @@ let currentData = {
   pending: [],
   unlinked: [],
   verified: [],
+  personal: [],
   system: {}
 };
 
@@ -51,14 +52,16 @@ function showLogin() {
   loginScreen.style.display = 'flex';
   adminApp.style.display = 'none';
   // Purge any residual data in DOM and state to prevent console memory inspection
-  currentData = { stats: {}, pending: [], unlinked: [], verified: [], system: {} };
+  currentData = { stats: {}, pending: [], unlinked: [], verified: [], personal: [], system: {} };
   const pendingEl = document.getElementById('tbodyPending');
   const unlinkedEl = document.getElementById('tbodyUnlinked');
   const verifiedEl = document.getElementById('tbodyVerified');
+  const personalEl = document.getElementById('tbodyPersonal');
   const logsEl = document.getElementById('logsDisplay');
   if (pendingEl) pendingEl.innerHTML = '';
   if (unlinkedEl) unlinkedEl.innerHTML = '';
   if (verifiedEl) verifiedEl.innerHTML = '';
+  if (personalEl) personalEl.innerHTML = '';
   if (logsEl) logsEl.innerHTML = '';
   pinInput.value = '';
   pinInput.focus();
@@ -149,6 +152,7 @@ function renderAll() {
   renderPendingTable();
   renderUnlinkedTable();
   renderVerifiedTable();
+  renderPersonalTable();
   if (activeTab === 'logsTab') {
     fetchLogs();
   }
@@ -203,6 +207,10 @@ function renderStats() {
   document.getElementById('statPendingCount').textContent = stats.pending_count || 0;
   document.getElementById('statUnlinkedCount').textContent = stats.unlinked_count || 0;
 
+  const statPersonal = document.getElementById('statPersonalCount');
+  const personalCount = stats.personal_count || (currentData.personal || []).length || 0;
+  if (statPersonal) statPersonal.textContent = personalCount;
+
   // Badges in tabs
   const badgePending = document.getElementById('badgePending');
   badgePending.textContent = stats.pending_count || 0;
@@ -215,6 +223,9 @@ function renderStats() {
   else badgeUnlinked.classList.remove('alert');
 
   document.getElementById('badgeVerified').textContent = stats.verified_count || 0;
+
+  const badgePersonal = document.getElementById('badgePersonal');
+  if (badgePersonal) badgePersonal.textContent = personalCount;
 }
 
 // 3. Tab 1: Pending Pledges
@@ -303,6 +314,9 @@ function renderUnlinkedTable() {
             <button class="btn-xs btn-verify" onclick="openPhoneModal('${item.reference_code}', '${escapeHtml(item.sender_bank_name || '')}')">
               Add Phone
             </button>
+            <button class="btn-xs btn-personal" onclick="openPersonalModal('${item.reference_code}', '${escapeHtml(item.sender_bank_name || '')}', ${item.amount || 0})">
+              Personal Transfer
+            </button>
             <button class="btn-xs btn-danger-xs" onclick="deleteRecord('${item.reference_code}')">
               Delete
             </button>
@@ -355,6 +369,55 @@ function renderVerifiedTable() {
             <a href="/tribute/${item.reference_code}" target="_blank" class="btn-xs btn-verify" style="text-decoration: none;">
               View Tribute
             </a>
+            <button class="btn-xs btn-personal" onclick="openPersonalModal('${item.reference_code}', '${escapeHtml(item.sender_bank_name || '')}', ${item.amount || 0})">
+              Exclude (Personal)
+            </button>
+            <button class="btn-xs btn-danger-xs" onclick="deleteRecord('${item.reference_code}')">
+              Delete
+            </button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+// 6. Tab: Personal / Excluded Transfers
+function renderPersonalTable() {
+  const tbody = document.getElementById('tbodyPersonal');
+  if (!tbody) return;
+  const search = (document.getElementById('searchPersonal')?.value || '').toLowerCase();
+  const sym = currentData.currencySymbol || '₦';
+
+  const personal = (currentData.personal || []).filter(item => {
+    if (!search) return true;
+    const combined = `${item.reference_code} ${item.sender_bank_name} ${item.remark || ''} ${item.raw_bank_alert || ''}`.toLowerCase();
+    return combined.includes(search);
+  });
+
+  if (personal.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 32px; color: var(--text-secondary);">No personal transfers recorded. Any bank transactions excluded from donations will appear here.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = personal.map(item => {
+    return `
+      <tr>
+        <td style="font-weight: 700; color: #fbbf24;">${escapeHtml(item.reference_code)}</td>
+        <td>
+          <div style="font-weight: 600;">${escapeHtml(item.sender_bank_name || 'Personal Transfer')}</div>
+          <div style="font-size: 11px; color: var(--text-muted);">${escapeHtml(item.preferred_channel === 'direct' ? 'Direct Bank Alert' : 'Exclusion')}</div>
+        </td>
+        <td style="font-weight: 700; color: #fbbf24;">${sym}${formatNumber(item.amount || 0)}</td>
+        <td style="font-size: 12px; color: var(--text-secondary); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+          ${escapeHtml(item.remark || item.raw_bank_alert || 'Marked as personal')}
+        </td>
+        <td style="font-size: 13px; color: var(--text-secondary);">${formatDate(item.created_at || item.verified_at)}</td>
+        <td style="text-align: right;">
+          <div class="action-group" style="justify-content: flex-end;">
+            <button class="btn-xs btn-restore" onclick="restorePersonalRecord('${item.reference_code}')">
+              Restore as Donation
+            </button>
             <button class="btn-xs btn-danger-xs" onclick="deleteRecord('${item.reference_code}')">
               Delete
             </button>
@@ -574,6 +637,80 @@ document.getElementById('phoneForm').addEventListener('submit', async (e) => {
   }
 });
 
+// Personal Exclusion Modal & Handlers
+function openPersonalModal(ref, name, currentAmount) {
+  const sym = currentData.currencySymbol || '₦';
+  document.getElementById('personalRef').value = ref;
+  document.getElementById('personalModalSubtitle').textContent = `Transaction ${ref} (${name || 'Bank Alert'}) for ${sym}${formatNumber(currentAmount)}. Marking as personal immediately deducts it from the total raised and hides it from public records.`;
+  document.getElementById('personalReason').value = 'Personal non-donation transfer from account owner';
+  document.getElementById('personalModal').style.display = 'flex';
+  document.getElementById('personalReason').focus();
+}
+
+document.getElementById('personalForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const ref = document.getElementById('personalRef').value;
+  const reason = document.getElementById('personalReason').value.trim();
+  const btn = document.getElementById('btnConfirmPersonal');
+
+  btn.disabled = true;
+  btn.textContent = 'Excluding...';
+
+  try {
+    const pin = localStorage.getItem('admin_pin');
+    const token = localStorage.getItem('admin_token');
+    const res = await fetch(`/api/admin/exclude-personal/${ref}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-admin-pin': pin || '',
+        'x-admin-token': token || ''
+      },
+      body: JSON.stringify({ reason })
+    });
+    const result = await res.json();
+
+    if (result.success) {
+      alert(result.message);
+      closeModal('personalModal');
+      await fetchAdminOverview();
+    } else {
+      alert(`Error: ${result.error}`);
+    }
+  } catch (err) {
+    alert(`Request failed: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Confirm & Exclude from Total';
+  }
+});
+
+async function restorePersonalRecord(ref) {
+  if (!confirm(`Restore transaction ${ref} back to verified donations? It will be added back to the total raised and live board.`)) return;
+
+  try {
+    const pin = localStorage.getItem('admin_pin');
+    const token = localStorage.getItem('admin_token');
+    const res = await fetch(`/api/admin/restore/${ref}`, {
+      method: 'POST',
+      headers: {
+        'x-admin-pin': pin || '',
+        'x-admin-token': token || ''
+      }
+    });
+    const result = await res.json();
+
+    if (result.success) {
+      alert(result.message);
+      await fetchAdminOverview();
+    } else {
+      alert(`Error: ${result.error}`);
+    }
+  } catch (err) {
+    alert(`Request failed: ${err.message}`);
+  }
+}
+
 // Resend WhatsApp link
 async function resendWhatsApp(ref) {
   if (!confirm(`Resend WhatsApp tribute link for ${ref}?`)) return;
@@ -716,6 +853,7 @@ function setupEventListeners() {
 
   document.getElementById('searchPending').addEventListener('input', renderPendingTable);
   document.getElementById('searchVerified').addEventListener('input', renderVerifiedTable);
+  document.getElementById('searchPersonal')?.addEventListener('input', renderPersonalTable);
   document.getElementById('btnExportCsv').addEventListener('click', exportVerifiedCsv);
 
   document.getElementById('logServiceFilter').addEventListener('change', fetchLogs);
@@ -765,6 +903,8 @@ function escapeHtml(str) {
   window.openVerifyModal = openVerifyModal;
   window.openLinkModal = openLinkModal;
   window.openPhoneModal = openPhoneModal;
+  window.openPersonalModal = openPersonalModal;
+  window.restorePersonalRecord = restorePersonalRecord;
   window.resendWhatsApp = resendWhatsApp;
   window.deleteRecord = deleteRecord;
   window.closeModal = closeModal;
