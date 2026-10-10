@@ -308,6 +308,59 @@ if (isPostgres) {
       return null;
     },
 
+    findPendingDonor: async ({ whatsapp_number, sender_bank_name }) => {
+      const sql = `SELECT * FROM donations WHERE status = 'pending' ORDER BY id DESC`;
+      const res = await pool.query(sql);
+      const rows = res.rows.map(formatRow);
+      if (!rows || rows.length === 0) return null;
+
+      // 1. Phone match
+      if (whatsapp_number) {
+        const cleanPhone = whatsapp_number.replace(/[^0-9]/g, '');
+        const phoneMatch = rows.find(r => {
+          if (!r.whatsapp_number) return false;
+          const rPhone = r.whatsapp_number.replace(/[^0-9]/g, '');
+          return rPhone === cleanPhone || (cleanPhone.length >= 10 && (rPhone.endsWith(cleanPhone) || cleanPhone.endsWith(rPhone)));
+        });
+        if (phoneMatch) return phoneMatch;
+      }
+
+      // 2. Name match
+      if (sender_bank_name) {
+        const sName = sender_bank_name.trim().toLowerCase();
+        const nameMatch = rows.find(r => {
+          const dbName = (r.sender_bank_name || `${r.first_name || ''} ${r.last_name || ''}`).trim().toLowerCase();
+          return dbName === sName;
+        });
+        if (nameMatch) return nameMatch;
+      }
+
+      return null;
+    },
+
+    updatePendingPledge: async (refCode, { first_name, last_name, sender_bank_name, is_anonymous, anonymous_code }) => {
+      const isAnon = Boolean(is_anonymous);
+      const sql = `
+        UPDATE donations
+        SET first_name = COALESCE($1, first_name),
+            last_name = COALESCE($2, last_name),
+            sender_bank_name = COALESCE($3, sender_bank_name),
+            is_anonymous = $4,
+            anonymous_code = $5
+        WHERE LOWER(reference_code) = LOWER($6) AND status = 'pending'
+        RETURNING *
+      `;
+      const res = await pool.query(sql, [
+        first_name ? first_name.trim() : null,
+        last_name ? last_name.trim() : null,
+        sender_bank_name ? sender_bank_name.trim() : null,
+        isAnon,
+        anonymous_code || null,
+        refCode
+      ]);
+      return formatRow(res.rows[0]);
+    },
+
     deleteDonationByReference: async (refCode) => {
       const res = await pool.query(`DELETE FROM donations WHERE LOWER(reference_code) = LOWER($1)`, [refCode]);
       return { changes: res.rowCount };
@@ -875,6 +928,67 @@ if (isPostgres) {
           }
 
           resolve(null);
+        });
+      });
+    },
+
+    findPendingDonor: ({ whatsapp_number, sender_bank_name }) => {
+      return new Promise((resolve, reject) => {
+        const sql = `SELECT * FROM donations WHERE status = 'pending' ORDER BY id DESC`;
+        db.all(sql, [], (err, rows) => {
+          if (err) return reject(err);
+          if (!rows || rows.length === 0) return resolve(null);
+
+          const formattedRows = rows.map(formatRow);
+
+          // 1. Phone match
+          if (whatsapp_number) {
+            const cleanPhone = whatsapp_number.replace(/[^0-9]/g, '');
+            const phoneMatch = formattedRows.find(r => {
+              if (!r.whatsapp_number) return false;
+              const rPhone = r.whatsapp_number.replace(/[^0-9]/g, '');
+              return rPhone === cleanPhone || (cleanPhone.length >= 10 && (rPhone.endsWith(cleanPhone) || cleanPhone.endsWith(rPhone)));
+            });
+            if (phoneMatch) return resolve(phoneMatch);
+          }
+
+          // 2. Name match
+          if (sender_bank_name) {
+            const sName = sender_bank_name.trim().toLowerCase();
+            const nameMatch = formattedRows.find(r => {
+              const dbName = (r.sender_bank_name || `${r.first_name || ''} ${r.last_name || ''}`).trim().toLowerCase();
+              return dbName === sName;
+            });
+            if (nameMatch) return resolve(nameMatch);
+          }
+
+          resolve(null);
+        });
+      });
+    },
+
+    updatePendingPledge: (refCode, { first_name, last_name, sender_bank_name, is_anonymous, anonymous_code }) => {
+      return new Promise((resolve, reject) => {
+        const isAnon = Boolean(is_anonymous);
+        const sql = `
+          UPDATE donations
+          SET first_name = COALESCE(?, first_name),
+              last_name = COALESCE(?, last_name),
+              sender_bank_name = COALESCE(?, sender_bank_name),
+              is_anonymous = ?,
+              anonymous_code = ?
+          WHERE reference_code = ? COLLATE NOCASE AND status = 'pending'
+        `;
+        db.run(sql, [
+          first_name ? first_name.trim() : null,
+          last_name ? last_name.trim() : null,
+          sender_bank_name ? sender_bank_name.trim() : null,
+          isAnon ? 1 : 0,
+          anonymous_code || null,
+          refCode
+        ], function(err) {
+          if (err) return reject(err);
+          dbService.getDonationByReference(refCode).then(resolve).catch(reject);
         });
       });
     },

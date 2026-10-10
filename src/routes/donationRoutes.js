@@ -217,9 +217,51 @@ router.post(['/pledge', '/donations/pledge'], async (req, res) => {
       });
     }
 
-    // Create database entry with pending status
     const is_anonymous = req.body.is_anonymous === true || req.body.is_anonymous === 'true' || req.body.is_anonymous === 1 || req.body.is_anonymous === '1';
 
+    // Check if donor already has an active pending pledge (e.g. went back to change anonymity or fix typos)
+    const pendingExisting = await dbService.findPendingDonor({
+      whatsapp_number: cleanPhone
+    });
+
+    if (pendingExisting) {
+      console.log(`ℹ️ [Pledge] Pending pledge updated for ${pendingExisting.reference_code} (${cleanFirst} ${cleanLast}). Anonymity: ${is_anonymous}`);
+      
+      let anonCode = pendingExisting.anonymous_code;
+      if (is_anonymous && !anonCode) {
+        anonCode = await dbService.getNextAnonymousCode();
+      }
+
+      const updated = await dbService.updatePendingPledge(pendingExisting.reference_code, {
+        first_name: cleanFirst,
+        last_name: cleanLast,
+        sender_bank_name: `${cleanFirst} ${cleanLast}`,
+        is_anonymous,
+        anonymous_code: anonCode
+      });
+
+      await dbService.addSystemLog('pledge', 'info', `Updated pending pledge: ${pendingExisting.reference_code} (${cleanFirst} ${cleanLast}) [Anonymous: ${updated.is_anonymous}]`);
+
+      return res.status(201).json({
+        success: true,
+        message: 'Details updated! Please make your transfer to the PalmPay account below.',
+        data: {
+          reference_code: updated.reference_code,
+          first_name: cleanFirst,
+          last_name: cleanLast,
+          is_anonymous: Boolean(updated.is_anonymous),
+          anonymous_code: updated.anonymous_code,
+          bank: {
+            ...config.bank,
+            seal: getBankIntegritySeal()
+          },
+          transfer_narration: updated.reference_code,
+          is_pending_update: true
+        }
+      });
+    }
+
+    // Create database entry with pending status
     const record = await dbService.createDonation({
       first_name: cleanFirst,
       last_name: cleanLast,

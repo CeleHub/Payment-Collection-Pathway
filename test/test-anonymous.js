@@ -135,8 +135,60 @@ async function runTests() {
     }
     console.log('✅ Admin successfully re-anonymized donation!');
 
-    // 5. Clean up
+    // 5. Test Changing Mind While Pending (In-Place Update of Pending Pledge)
+    console.log('\n--- Test 5: Changing Mind Before Transfer (In-Place Update) ---');
+    const mindPhone = `081${Math.floor(10000000 + Math.random() * 90000000)}`;
+    const mindLastName = `MindChange_${Date.now()}`;
+    
+    // Step 5a: Pledges anonymously
+    const pledge1 = await request('POST', '/api/donations/pledge', {
+      first_name: 'Samuel',
+      last_name: mindLastName,
+      whatsapp_number: mindPhone,
+      is_anonymous: true
+    });
+    if (pledge1.status !== 201 || !pledge1.body.data?.is_anonymous) {
+      throw new Error('Step 5a failed: expected anonymous pledge');
+    }
+    const mindRef = pledge1.body.data.reference_code;
+    const initialAnonCode = pledge1.body.data.anonymous_code;
+    console.log(`✅ Step 5a: Initial anonymous pledge created: ${mindRef} (${initialAnonCode})`);
+
+    // Step 5b: Changes mind, unchecks anonymous before transferring
+    const pledge2 = await request('POST', '/api/donations/pledge', {
+      first_name: 'Samuel',
+      last_name: mindLastName,
+      whatsapp_number: mindPhone,
+      is_anonymous: false
+    });
+    if (pledge2.status !== 201 || pledge2.body.data.reference_code !== mindRef) {
+      throw new Error(`Step 5b failed: expected in-place update with same reference code ${mindRef}, got ${pledge2.body.data?.reference_code}`);
+    }
+    if (pledge2.body.data.is_anonymous !== false) {
+      throw new Error('Step 5b failed: expected is_anonymous to update to false');
+    }
+    console.log(`✅ Step 5b: Pledge updated in-place to non-anonymous with identical ref: ${mindRef}`);
+
+    // Step 5c: Changes mind again, re-checks anonymous (should reuse initial anonymous code)
+    const pledge3 = await request('POST', '/api/donations/pledge', {
+      first_name: 'Samuel',
+      last_name: mindLastName,
+      whatsapp_number: mindPhone,
+      is_anonymous: true
+    });
+    if (pledge3.body.data.reference_code !== mindRef) {
+      throw new Error(`Step 5c failed: reference code changed!`);
+    }
+    if (pledge3.body.data.is_anonymous !== true || pledge3.body.data.anonymous_code !== initialAnonCode) {
+      throw new Error(`Step 5c failed: expected reuse of anonymous code ${initialAnonCode}, got ${pledge3.body.data?.anonymous_code}`);
+    }
+    console.log(`✅ Step 5c: Pledge updated in-place back to anonymous, reusing identical code: ${initialAnonCode}`);
+
+    // 6. Clean up
     await request('POST', `/api/admin/delete/${refCode}`, null, {
+      'x-admin-pin': config.ADMIN_PIN || '7788'
+    });
+    await request('POST', `/api/admin/delete/${mindRef}`, null, {
       'x-admin-pin': config.ADMIN_PIN || '7788'
     });
 
