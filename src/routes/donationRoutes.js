@@ -63,6 +63,7 @@ router.post(['/pledge', '/donations/pledge'], async (req, res) => {
         last_name: cleanLast
       });
       console.log(`📱 [Pledge] Updated donor contact for ${existing.reference_code}: Phone=${cleanPhone}`);
+      await dbService.addSystemLog('pledge', 'info', `Returning donor pledge: ${existing.reference_code} (${cleanFirst} ${cleanLast})`);
 
       return res.status(201).json({
         success: true,
@@ -87,6 +88,8 @@ router.post(['/pledge', '/donations/pledge'], async (req, res) => {
       whatsapp_number: cleanPhone,
       preferred_channel: 'whatsapp'
     });
+
+    await dbService.addSystemLog('pledge', 'info', `New pledge created: ${record.reference_code} (${cleanFirst} ${cleanLast})`);
 
     // Schedule delayed Telegram alert (30-minute grace period to prevent alert spam)
     scheduleDelayedPledgeAlert(record);

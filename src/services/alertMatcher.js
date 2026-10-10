@@ -34,13 +34,14 @@ async function processBankAlert(rawPayload) {
 
   // 3. Extract sender name (e.g., "Sender: SOMTOCHUKWU CELESTINE OKONKWO" from PalmPay email)
   let detectedSender = null;
-  const senderMatch = text.match(/Sender:\s*([A-Za-z\s]+?)(?:\s*(?:OPay|PalmPay|Kuda|Access|GTBank|Zenith|UBA|First\s*Bank|Moniepoint|Wema|Fidelity|Sterling|Union|FCMB|Standard\s*Chartered|[A-Za-z]+\s*Bank|\b[A-Za-z]+\s*\|\s*\d{3}\*{4}\d{3}|\d{3}\*{4}\d{3}|Received Amount|Date\/Time|$|\n|\r))/i)
+  const senderMatch = text.match(/Sender:\s*([A-Za-z\s]+?)(?:\s*(?:OPay|PalmPay|Kuda|Access|GTBank|Zenith|UBA|First\s*Bank|Moniepoint|Wema|Fidelity|Sterling|Union|FCMB|Standard\s*Chartered|[A-Za-z]+\s*Bank|\b[A-Za-z]+\s*\|\s*\d{3}\*{4}\d{3}|\d{3}\*{4}\d{3}|Received Amount|Date\/Time|Session(?:\s*ID)?|$|\n|\r))/i)
     || text.match(/Sender:\s*([A-Za-z\s]{3,60})/i)
     || text.match(/Transfer from\s+([A-Za-z\s]+?)(?:to|\.|\n|\r|Balance|Session|$)/i)
     || text.match(/from\s+([A-Za-z\s]+?)(?:to|\.|\n|\r|Balance|Session|$)/i);
   if (senderMatch) {
     detectedSender = senderMatch[1].trim().replace(/\s+/g, ' ');
-    detectedSender = detectedSender.replace(/\s+(OPay|PalmPay|Kuda|Bank|Moniepoint)$/i, '').trim();
+    detectedSender = detectedSender.replace(/\s+(OPay|PalmPay|Kuda|Bank|Moniepoint|Session(?:\s*ID)?)$/i, '').trim();
+    detectedSender = detectedSender.replace(/Session(?:\s*ID)?$/i, '').trim();
   }
 
   // 4. Extract Session ID or Transaction ID
@@ -79,6 +80,7 @@ async function processBankAlert(rawPayload) {
         await dbService.deleteDonationByReference(matchedRef);
 
         dispatchAllConfirmations(mergedResult.record, { isAdditional: true, additionalAmount: detectedAmount });
+        await dbService.addSystemLog('matcher', 'info', `Tier 1: Merged repeat transfer for ${existingVerified.reference_code} (+₦${detectedAmount})`);
 
         return { matched: true, reference: existingVerified.reference_code, status: 'verified', merged: true, donation: mergedResult.record, tier: 1 };
       }
@@ -89,6 +91,7 @@ async function processBankAlert(rawPayload) {
         rawAlert: `Auto-matched via Ref Code in Alert: ${text.substring(0, 150)}`
       });
       console.log(`✅ [AlertMatcher:Tier 1] Auto-verified donation ${matchedRef} for ${donation.sender_bank_name}!`);
+      await dbService.addSystemLog('matcher', 'info', `Tier 1: Auto-verified ${matchedRef} (${donation.sender_bank_name}) for ₦${detectedAmount}`);
       
       dispatchAllConfirmations(result.record);
 
@@ -102,6 +105,7 @@ async function processBankAlert(rawPayload) {
         rawAlert: `Repeat transfer merged: ${text.substring(0, 150)}`
       });
 
+      await dbService.addSystemLog('matcher', 'info', `Tier 1: Repeat transfer merged for ${matchedRef} (+₦${detectedAmount})`);
       dispatchAllConfirmations(mergedResult.record, { isAdditional: true, additionalAmount: detectedAmount });
 
       return { matched: true, reference: matchedRef, status: 'verified', merged: true, donation: mergedResult.record, tier: 1 };
@@ -110,9 +114,10 @@ async function processBankAlert(rawPayload) {
 
   // Tier 2: Check by Sender Name
   if (detectedSender) {
-    const all = await dbService.getAllDonations(100);
+    const all = await dbService.getAllDonations(500);
     const verifiedDonations = all.filter(d => d.status === 'verified');
-    const senderWords = detectedSender.toLowerCase().split(/\s+/).filter(w => w.length >= 2);
+    const STOP_WORDS = new Set(['session', 'id', 'bank', 'transfer', 'the', 'and', 'ltd', 'limited', 'plc', 'direct', 'from']);
+    const senderWords = detectedSender.toLowerCase().split(/\s+/).filter(w => w.length >= 2 && !STOP_WORDS.has(w));
 
     // 2a. Check if this sender ALREADY has a verified row on the dashboard -> MERGE!
     const matchedVerified = verifiedDonations.find(d => {
@@ -154,6 +159,7 @@ async function processBankAlert(rawPayload) {
       }
 
       dispatchAllConfirmations(mergedResult.record, { isAdditional: true, additionalAmount: detectedAmount });
+      await dbService.addSystemLog('matcher', 'info', `Tier 2: Merged repeat transfer for ${matchedVerified.reference_code} (${matchedVerified.sender_bank_name}) (+₦${detectedAmount})`);
 
       return { matched: true, reference: matchedVerified.reference_code, status: 'verified', merged: true, donation: mergedResult.record, tier: 2 };
     }
@@ -179,6 +185,7 @@ async function processBankAlert(rawPayload) {
         rawAlert: `Auto-matched via Name ("${detectedSender}") & Amount (₦${detectedAmount})`
       });
       console.log(`✅ [AlertMatcher:Tier 2] Auto-verified by Name: ${matchedByName.reference_code} (${result.record.sender_bank_name}) with Amount ₦${detectedAmount}!`);
+      await dbService.addSystemLog('matcher', 'info', `Tier 2: Auto-verified by name: ${matchedByName.reference_code} (${result.record.sender_bank_name}) for ₦${detectedAmount}`);
       
       dispatchAllConfirmations(result.record);
 
@@ -188,7 +195,7 @@ async function processBankAlert(rawPayload) {
 
   // Tier 3: Match single candidate by amount
   if (detectedAmount) {
-    const all = await dbService.getAllDonations(20);
+    const all = await dbService.getAllDonations(200);
     const candidates = all.filter(d => d.status === 'pending' && Math.abs(d.amount - detectedAmount) < 0.01);
     
     if (candidates.length === 1) {
@@ -220,6 +227,7 @@ async function processBankAlert(rawPayload) {
     });
 
     console.log(`✅ [AlertMatcher:Tier 4] Direct donation recorded! Ref: ${directRecord.reference_code}. Live on public dashboard.`);
+    await dbService.addSystemLog('matcher', 'info', `Tier 4: Direct transfer auto-recorded: ${directRecord.reference_code} (${directRecord.sender_bank_name}) for ₦${detectedAmount}`);
 
     const bot = getBotInstance();
     const config = require('../config');

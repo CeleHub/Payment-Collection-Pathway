@@ -128,10 +128,21 @@ async function initWhatsAppBridge() {
   }
 }
 
+let baileysQueue = Promise.resolve();
+
 /**
- * Sends a WhatsApp message via Baileys
+ * Sends a WhatsApp message via Baileys (Queued sequentially for anti-spam rate pacing)
  */
 async function sendBaileysMessage(rawPhone, messageText) {
+  const task = async () => {
+    return await executeBaileysSend(rawPhone, messageText);
+  };
+  const result = baileysQueue.then(task, task);
+  baileysQueue = result.catch(() => {});
+  return result;
+}
+
+async function executeBaileysSend(rawPhone, messageText) {
   if (!sock || !isConnected) {
     logEvent('warn', `Cannot send message to ${rawPhone}: QR bridge not connected yet.`);
     console.warn('⚠️  [WhatsApp] Cannot send message: WhatsApp QR bridge is not connected yet.');

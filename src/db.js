@@ -246,7 +246,8 @@ if (isPostgres) {
 
       // 2. Name match
       if (sender_bank_name) {
-        const searchWords = sender_bank_name.toLowerCase().split(/\s+/).filter(w => w.length >= 2);
+        const STOP_WORDS = new Set(['session', 'id', 'bank', 'transfer', 'the', 'and', 'ltd', 'limited', 'plc', 'direct', 'from']);
+        const searchWords = sender_bank_name.toLowerCase().split(/\s+/).filter(w => w.length >= 2 && !STOP_WORDS.has(w));
         const nameMatch = rows.find(r => {
           const dbName = (r.sender_bank_name || `${r.first_name || ''} ${r.last_name || ''}`).toLowerCase();
           const fn = (r.first_name || '').toLowerCase();
@@ -723,7 +724,8 @@ if (isPostgres) {
 
           // 2. Name match
           if (sender_bank_name) {
-            const searchWords = sender_bank_name.toLowerCase().split(/\s+/).filter(w => w.length >= 2);
+            const STOP_WORDS = new Set(['session', 'id', 'bank', 'transfer', 'the', 'and', 'ltd', 'limited', 'plc', 'direct', 'from']);
+            const searchWords = sender_bank_name.toLowerCase().split(/\s+/).filter(w => w.length >= 2 && !STOP_WORDS.has(w));
             const nameMatch = formattedRows.find(r => {
               const dbName = (r.sender_bank_name || `${r.first_name || ''} ${r.last_name || ''}`).toLowerCase();
               const fn = (r.first_name || '').toLowerCase();
