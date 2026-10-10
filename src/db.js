@@ -272,11 +272,17 @@ if (isPostgres) {
       return { merged: true, record: formatRow(res.rows[0]), additionalAmount: amount };
     },
 
-    findVerifiedDonor: async ({ sender_bank_name, whatsapp_number }) => {
-      const sql = `SELECT * FROM donations WHERE status = 'verified' ORDER BY id ASC`;
+    findVerifiedDonor: async ({ sender_bank_name, whatsapp_number, is_anonymous }) => {
+      const sql = `SELECT * FROM donations WHERE status = 'verified' ORDER BY id DESC`;
       const res = await pool.query(sql);
-      const rows = res.rows.map(formatRow);
+      let rows = res.rows.map(formatRow);
       if (!rows || rows.length === 0) return null;
+
+      if (is_anonymous !== undefined) {
+        const targetAnon = Boolean(is_anonymous);
+        rows = rows.filter(r => Boolean(r.is_anonymous) === targetAnon);
+      }
+      if (rows.length === 0) return null;
 
       // 1. Phone match
       if (whatsapp_number) {
@@ -893,14 +899,19 @@ if (isPostgres) {
       });
     },
 
-    findVerifiedDonor: ({ sender_bank_name, whatsapp_number }) => {
+    findVerifiedDonor: ({ sender_bank_name, whatsapp_number, is_anonymous }) => {
       return new Promise((resolve, reject) => {
-        const sql = `SELECT * FROM donations WHERE status = 'verified' ORDER BY id ASC`;
+        const sql = `SELECT * FROM donations WHERE status = 'verified' ORDER BY id DESC`;
         db.all(sql, [], (err, rows) => {
           if (err) return reject(err);
           if (!rows || rows.length === 0) return resolve(null);
 
-          const formattedRows = rows.map(formatRow);
+          let formattedRows = rows.map(formatRow);
+          if (is_anonymous !== undefined) {
+            const targetAnon = Boolean(is_anonymous);
+            formattedRows = formattedRows.filter(r => Boolean(r.is_anonymous) === targetAnon);
+          }
+          if (formattedRows.length === 0) return resolve(null);
 
           // 1. Phone match
           if (whatsapp_number) {

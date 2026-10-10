@@ -8,6 +8,7 @@ process.env.HONOREE_NAME = 'Jafino';
 const { app } = require('../src/server');
 const config = require('../src/config');
 const { dbService } = require('../src/db');
+const { processBankAlert } = require('../src/services/alertMatcher');
 
 function request(method, path, body = null, headers = {}) {
   return new Promise((resolve, reject) => {
@@ -199,13 +200,150 @@ async function runTests() {
     }
     console.log(`✅ Step 5c: Pledge updated in-place back to anonymous, reusing identical code: ${initialAnonCode}`);
 
-    // 6. Clean up
-    await request('POST', `/api/admin/delete/${refCode}`, null, {
-      'x-admin-token': adminToken
+    // =========================================================================
+    // OPTION 1 DUAL IDENTITY VERIFICATION
+    // =========================================================================
+
+    // Test 6: Public First -> Anonymous Second (Dual Identity Separation)
+    console.log('\n--- Test 6: Public First -> Anonymous Second (Dual Identity) ---');
+    const alexPhone = `080${Math.floor(10000000 + Math.random() * 90000000)}`;
+    const alexSuffix = Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 6);
+    const alexLastName = `DualTest${alexSuffix}`;
+    const alexFullName = `Alex ${alexLastName}`;
+
+    // 6a. Alex donates publicly first
+    const alexPubPledge = await request('POST', '/api/donations/pledge', {
+      first_name: 'Alex',
+      last_name: alexLastName,
+      whatsapp_number: alexPhone,
+      is_anonymous: false
     });
-    await request('POST', `/api/admin/delete/${mindRef}`, null, {
-      'x-admin-token': adminToken
+    if (alexPubPledge.status !== 201 || alexPubPledge.body.data?.is_anonymous) {
+      throw new Error('Test 6a failed: expected public pledge');
+    }
+    const alexPubRef = alexPubPledge.body.data.reference_code;
+    console.log(`✅ Step 6a: Public pledge created for ${alexFullName} (${alexPubRef})`);
+
+    // Bank alert arrives for Alex's public donation
+    const alertPub = await processBankAlert(`Dear SOMTOCHUKWU CELESTINE OKONKWO, You have successfully received a transfer of NGN 10,000.00 from ${alexFullName}. Balance: NGN 50,000.00.`);
+    if (!alertPub.matched || alertPub.reference !== alexPubRef) {
+      throw new Error(`Test 6a alert matching failed: expected match for ${alexPubRef}`);
+    }
+    console.log(`✅ Step 6a: Public donation of ₦10,000 verified for ${alexFullName} (${alexPubRef})`);
+
+    // 6b. Alex donates a second time, but deliberately chooses ANONYMOUS!
+    const alexAnonPledge = await request('POST', '/api/donations/pledge', {
+      first_name: 'Alex',
+      last_name: alexLastName,
+      whatsapp_number: alexPhone,
+      is_anonymous: true
     });
+    if (alexAnonPledge.status !== 201 || !alexAnonPledge.body.data?.is_anonymous) {
+      throw new Error('Test 6b failed: expected separate anonymous pledge');
+    }
+    const alexAnonRef = alexAnonPledge.body.data.reference_code;
+    const alexAnonCode = alexAnonPledge.body.data.anonymous_code;
+    if (alexAnonRef === alexPubRef) {
+      throw new Error(`Test 6b failed: privacy breached! Anonymous donation reused public reference ${alexPubRef}`);
+    }
+    console.log(`✅ Step 6b: Separate anonymous pledge created! Ref: ${alexAnonRef}, Code: ${alexAnonCode}`);
+
+    // Bank alert arrives with remark stripped (just sender name "Alex DualTest..." for ₦25,000)
+    const alertAnon = await processBankAlert(`Dear SOMTOCHUKWU CELESTINE OKONKWO, You have successfully received a transfer of NGN 25,000.00 from ${alexFullName}. Balance: NGN 75,000.00.`);
+    if (!alertAnon.matched || alertAnon.reference !== alexAnonRef) {
+      throw new Error(`Test 6b alert matching failed: expected match for pending anonymous pledge ${alexAnonRef}, got ${alertAnon.reference}`);
+    }
+    console.log(`✅ Step 6b: Anonymous donation auto-matched and verified via sender name even though remark was stripped!`);
+
+    // Check public dashboard: must contain BOTH rows separately!
+    const pubDashRes1 = await request('GET', '/api/donations/public');
+    const alexPubRow = pubDashRes1.body.donations?.find(d => d.reference_code === alexPubRef);
+    const alexAnonRow = pubDashRes1.body.donations?.find(d => d.reference_code === alexAnonRef);
+
+    if (!alexPubRow || alexPubRow.is_anonymous || alexPubRow.amount !== 10000) {
+      throw new Error('Test 6 check failed: Public row missing or corrupted');
+    }
+    if (!alexAnonRow || !alexAnonRow.is_anonymous || alexAnonRow.amount !== 25000 || alexAnonRow.sender_bank_name !== `Anonymous User ${alexAnonCode}`) {
+      throw new Error(`Test 6 check failed: Anonymous row not masked properly! Got sender: ${alexAnonRow?.sender_bank_name}`);
+    }
+    console.log(`✅ Step 6c: Public board verified: Row 1 is "${alexPubRow.sender_bank_name}" (₦10,000) and Row 2 is "${alexAnonRow.sender_bank_name}" (₦25,000)! 100% Privacy separation!`);
+
+    // Test 7: Anonymous First -> Public Second (Dual Identity)
+    console.log('\n--- Test 7: Anonymous First -> Public Second (Dual Identity) ---');
+    const beaPhone = `080${Math.floor(10000000 + Math.random() * 90000000)}`;
+    const beaSuffix = Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 6);
+    const beaLastName = `BeaDual${beaSuffix}`;
+    const beaFullName = `Beatrice ${beaLastName}`;
+
+    // 7a. Beatrice donates anonymously first
+    const beaAnonPledge = await request('POST', '/api/donations/pledge', {
+      first_name: 'Beatrice',
+      last_name: beaLastName,
+      whatsapp_number: beaPhone,
+      is_anonymous: true
+    });
+    const beaAnonRef = beaAnonPledge.body.data.reference_code;
+    const beaAnonCode = beaAnonPledge.body.data.anonymous_code;
+    console.log(`✅ Step 7a: Anonymous pledge created for Beatrice (${beaAnonRef}, ${beaAnonCode})`);
+
+    // Bank alert arrives
+    await processBankAlert(`Dear SOMTOCHUKWU CELESTINE OKONKWO, You have successfully received a transfer of NGN 7,000.00 from ${beaFullName}. Balance: NGN 82,000.00.`);
+    console.log(`✅ Step 7a: Anonymous donation verified for Beatrice`);
+
+    // 7b. Beatrice donates a second time, but deliberately chooses PUBLIC (leaves unchecked)!
+    const beaPubPledge = await request('POST', '/api/donations/pledge', {
+      first_name: 'Beatrice',
+      last_name: beaLastName,
+      whatsapp_number: beaPhone,
+      is_anonymous: false
+    });
+    const beaPubRef = beaPubPledge.body.data.reference_code;
+    if (beaPubRef === beaAnonRef) {
+      throw new Error(`Test 7b failed: public donation reused anonymous reference ${beaAnonRef}`);
+    }
+    console.log(`✅ Step 7b: Separate public pledge created! Ref: ${beaPubRef}`);
+
+    // Bank alert arrives with remark stripped
+    const alertBeaPub = await processBankAlert(`Dear SOMTOCHUKWU CELESTINE OKONKWO, You have successfully received a transfer of NGN 14,000.00 from ${beaFullName}. Balance: NGN 96,000.00.`);
+    if (!alertBeaPub.matched || alertBeaPub.reference !== beaPubRef) {
+      throw new Error(`Test 7b alert matching failed: expected match for ${beaPubRef}, got ${alertBeaPub.reference}`);
+    }
+    console.log(`✅ Step 7b: Public donation auto-matched and verified via sender name!`);
+
+    // Check dashboard: must contain BOTH rows separately!
+    const pubDashRes2 = await request('GET', '/api/donations/public');
+    const beaAnonRow = pubDashRes2.body.donations?.find(d => d.reference_code === beaAnonRef);
+    const beaPubRow = pubDashRes2.body.donations?.find(d => d.reference_code === beaPubRef);
+
+    if (!beaAnonRow || !beaAnonRow.is_anonymous || beaAnonRow.sender_bank_name !== `Anonymous User ${beaAnonCode}`) {
+      throw new Error('Test 7 check failed: Beatrice anonymous row corrupted');
+    }
+    if (!beaPubRow || beaPubRow.is_anonymous || !beaPubRow.sender_bank_name.includes('Beatrice')) {
+      throw new Error('Test 7 check failed: Beatrice public row missing or masked');
+    }
+    console.log(`✅ Step 7c: Public board verified: Row 1 is "${beaAnonRow.sender_bank_name}" (₦7,000) and Row 2 is "${beaPubRow.sender_bank_name}" (₦14,000)!`);
+
+    // Test 8: Same Privacy Repeat Donation Merges as Expected
+    console.log('\n--- Test 8: Same Privacy Repeat Donation Merges ---');
+    // Alex donates again as Anonymous (same privacy as his anonymous row)
+    const alexRepeatAnon = await request('POST', '/api/donations/pledge', {
+      first_name: 'Alex',
+      last_name: alexLastName,
+      whatsapp_number: alexPhone,
+      is_anonymous: true
+    });
+    if (alexRepeatAnon.body.data?.reference_code !== alexAnonRef) {
+      throw new Error(`Test 8 failed: expected reuse of anonymous ref ${alexAnonRef}, got ${alexRepeatAnon.body.data?.reference_code}`);
+    }
+    console.log(`✅ Step 8: Returning donor with same privacy correctly reuses existing reference code: ${alexAnonRef}`);
+
+    // 9. Clean up test records
+    const cleanTokens = [refCode, mindRef, alexPubRef, alexAnonRef, beaAnonRef, beaPubRef];
+    for (const tokenRef of cleanTokens) {
+      await request('POST', `/api/admin/delete/${tokenRef}`, null, {
+        'x-admin-token': adminToken
+      });
+    }
 
     console.log('\n🎉 ALL ANONYMOUS & PRIVACY TESTS PASSED WITH 100% SUCCESS!\n');
     process.exit(0);

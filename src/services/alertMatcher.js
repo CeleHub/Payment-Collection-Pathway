@@ -54,14 +54,15 @@ async function processBankAlert(rawPayload) {
   if (matchedRef) {
     const donation = await dbService.getDonationByReference(matchedRef);
     if (donation && donation.status === 'pending') {
-      // Check if this donor already has an existing verified record on the board
+      // Check if this donor already has an existing verified record on the board WITH THE SAME ANONYMITY
       const existingVerified = await dbService.findVerifiedDonor({
         sender_bank_name: detectedSender || donation.sender_bank_name,
-        whatsapp_number: donation.whatsapp_number
+        whatsapp_number: donation.whatsapp_number,
+        is_anonymous: donation.is_anonymous
       });
 
-      if (existingVerified) {
-        console.log(`🔄 [AlertMatcher:Tier 1] Donor previously verified (${existingVerified.reference_code}) submitted a new pledge (${matchedRef})! Merging transfer into primary record...`);
+      if (existingVerified && existingVerified.reference_code !== matchedRef) {
+        console.log(`🔄 [AlertMatcher:Tier 1] Donor previously verified (${existingVerified.reference_code}) submitted a new pledge (${matchedRef}) with same privacy! Merging transfer into primary record...`);
         const mergedResult = await dbService.mergeAdditionalTransfer(existingVerified.reference_code, {
           additionalAmount: detectedAmount,
           senderBankName: detectedSender || existingVerified.sender_bank_name,
@@ -115,11 +116,78 @@ async function processBankAlert(rawPayload) {
   // Tier 2: Check by Sender Name
   if (detectedSender) {
     const all = await dbService.getAllDonations(500);
-    const verifiedDonations = all.filter(d => d.status === 'verified');
     const STOP_WORDS = new Set(['session', 'id', 'bank', 'transfer', 'the', 'and', 'ltd', 'limited', 'plc', 'direct', 'from']);
     const senderWords = detectedSender.toLowerCase().split(/\s+/).filter(w => w.length >= 2 && !STOP_WORDS.has(w));
 
-    // 2a. Check if this sender ALREADY has a verified row on the dashboard -> MERGE!
+    // 2a. Check if there is an active PENDING pledge for this sender (e.g. fresh donation or different privacy choice)
+    const pendingDonations = all.filter(d => d.status === 'pending');
+    const matchedPending = pendingDonations.find(d => {
+      const dbName = (d.sender_bank_name || `${d.first_name || ''} ${d.last_name || ''}`).toLowerCase();
+      const fn = (d.first_name || '').toLowerCase();
+      const ln = (d.last_name || '').toLowerCase();
+
+      if (fn && ln && senderWords.includes(fn) && senderWords.includes(ln)) return true;
+      if (dbName && (dbName.includes(detectedSender.toLowerCase()) || detectedSender.toLowerCase().includes(dbName))) return true;
+
+      const matchCount = senderWords.filter(w => dbName.includes(w)).length;
+      return matchCount >= 2;
+    });
+
+    if (matchedPending) {
+      // Check if this donor already has an existing verified record with the SAME anonymity setting
+      const verifiedDonations = all.filter(d => d.status === 'verified');
+      const samePrivacyVerified = verifiedDonations.find(d => {
+        if (Boolean(d.is_anonymous) !== Boolean(matchedPending.is_anonymous)) return false;
+        const dbName = (d.sender_bank_name || `${d.first_name || ''} ${d.last_name || ''}`).toLowerCase();
+        const fn = (d.first_name || '').toLowerCase();
+        const ln = (d.last_name || '').toLowerCase();
+
+        if (fn && ln && senderWords.includes(fn) && senderWords.includes(ln)) return true;
+        if (dbName && (dbName.includes(detectedSender.toLowerCase()) || detectedSender.toLowerCase().includes(dbName))) return true;
+
+        const matchCount = senderWords.filter(w => dbName.includes(w)).length;
+        return matchCount >= 2;
+      });
+
+      if (samePrivacyVerified) {
+        // Redundant pledge with same privacy -> merge into primary row
+        console.log(`🔄 [AlertMatcher:Tier 2] Verified donor "${samePrivacyVerified.sender_bank_name}" transferred again with same privacy! Merging additional ₦${detectedAmount}...`);
+        const mergedResult = await dbService.mergeAdditionalTransfer(samePrivacyVerified.reference_code, {
+          additionalAmount: detectedAmount,
+          senderBankName: detectedSender,
+          rawAlert: `Additional transfer merged: ${text.substring(0, 150)}`
+        });
+
+        if (!mergedResult.record.whatsapp_number && matchedPending.whatsapp_number) {
+          await dbService.updateDonorContact(samePrivacyVerified.reference_code, {
+            whatsapp_number: matchedPending.whatsapp_number
+          });
+          mergedResult.record.whatsapp_number = matchedPending.whatsapp_number;
+        }
+        await dbService.deleteDonationByReference(matchedPending.reference_code);
+
+        dispatchAllConfirmations(mergedResult.record, { isAdditional: true, additionalAmount: detectedAmount });
+        await dbService.addSystemLog('matcher', 'info', `Tier 2: Merged repeat transfer for ${samePrivacyVerified.reference_code} (${samePrivacyVerified.sender_bank_name}) (+₦${detectedAmount})`);
+
+        return { matched: true, reference: samePrivacyVerified.reference_code, status: 'verified', merged: true, donation: mergedResult.record, tier: 2 };
+      }
+
+      // No verified record with same privacy (first-time donor OR intentional separate privacy pledge) -> verify matchedPending as its own row!
+      const result = await dbService.verifyDonation(matchedPending.reference_code, {
+        amount: detectedAmount,
+        sender_bank_name: detectedSender,
+        rawAlert: `Auto-matched via Name ("${detectedSender}") & Amount (₦${detectedAmount})`
+      });
+      console.log(`✅ [AlertMatcher:Tier 2] Auto-verified by Name: ${matchedPending.reference_code} (${result.record.sender_bank_name}) with Amount ₦${detectedAmount}!`);
+      await dbService.addSystemLog('matcher', 'info', `Tier 2: Auto-verified by name: ${matchedPending.reference_code} (${result.record.sender_bank_name}) for ₦${detectedAmount}`);
+      
+      dispatchAllConfirmations(result.record);
+
+      return { matched: true, reference: matchedPending.reference_code, status: 'verified', donation: result.record, tier: 2 };
+    }
+
+    // 2b. If NO pending pledge exists, check if this is an un-pledged direct transfer from an already verified donor -> MERGE!
+    const verifiedDonations = all.filter(d => d.status === 'verified');
     const matchedVerified = verifiedDonations.find(d => {
       const dbName = (d.sender_bank_name || `${d.first_name || ''} ${d.last_name || ''}`).toLowerCase();
       const fn = (d.first_name || '').toLowerCase();
@@ -140,56 +208,10 @@ async function processBankAlert(rawPayload) {
         rawAlert: `Additional transfer merged: ${text.substring(0, 150)}`
       });
 
-      // Clean up any pending pledge that this donor might have filed prior to this transfer
-      const pendingDonations = all.filter(d => d.status === 'pending');
-      const redundantPledge = pendingDonations.find(d => {
-        const fn = (d.first_name || '').toLowerCase();
-        const ln = (d.last_name || '').toLowerCase();
-        return fn && ln && senderWords.includes(fn) && senderWords.includes(ln);
-      });
-      if (redundantPledge) {
-        // If the verified record had no whatsapp number, transfer it from the pending pledge!
-        if (!mergedResult.record.whatsapp_number && redundantPledge.whatsapp_number) {
-          await dbService.updateDonorContact(matchedVerified.reference_code, {
-            whatsapp_number: redundantPledge.whatsapp_number
-          });
-          mergedResult.record.whatsapp_number = redundantPledge.whatsapp_number;
-        }
-        await dbService.deleteDonationByReference(redundantPledge.reference_code);
-      }
-
       dispatchAllConfirmations(mergedResult.record, { isAdditional: true, additionalAmount: detectedAmount });
       await dbService.addSystemLog('matcher', 'info', `Tier 2: Merged repeat transfer for ${matchedVerified.reference_code} (${matchedVerified.sender_bank_name}) (+₦${detectedAmount})`);
 
       return { matched: true, reference: matchedVerified.reference_code, status: 'verified', merged: true, donation: mergedResult.record, tier: 2 };
-    }
-
-    // 2b. If not previously verified, match pending pledge
-    const pendingDonations = all.filter(d => d.status === 'pending');
-    const matchedByName = pendingDonations.find(d => {
-      const dbName = (d.sender_bank_name || `${d.first_name || ''} ${d.last_name || ''}`).toLowerCase();
-      const fn = (d.first_name || '').toLowerCase();
-      const ln = (d.last_name || '').toLowerCase();
-
-      if (fn && ln && senderWords.includes(fn) && senderWords.includes(ln)) return true;
-      if (dbName && (dbName.includes(detectedSender.toLowerCase()) || detectedSender.toLowerCase().includes(dbName))) return true;
-
-      const matchCount = senderWords.filter(w => dbName.includes(w)).length;
-      return matchCount >= 2;
-    });
-
-    if (matchedByName) {
-      const result = await dbService.verifyDonation(matchedByName.reference_code, {
-        amount: detectedAmount,
-        sender_bank_name: detectedSender,
-        rawAlert: `Auto-matched via Name ("${detectedSender}") & Amount (₦${detectedAmount})`
-      });
-      console.log(`✅ [AlertMatcher:Tier 2] Auto-verified by Name: ${matchedByName.reference_code} (${result.record.sender_bank_name}) with Amount ₦${detectedAmount}!`);
-      await dbService.addSystemLog('matcher', 'info', `Tier 2: Auto-verified by name: ${matchedByName.reference_code} (${result.record.sender_bank_name}) for ₦${detectedAmount}`);
-      
-      dispatchAllConfirmations(result.record);
-
-      return { matched: true, reference: matchedByName.reference_code, status: 'verified', donation: result.record, tier: 2 };
     }
   }
 

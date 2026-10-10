@@ -206,44 +206,9 @@ router.post(['/pledge', '/donations/pledge'], async (req, res) => {
     const cleanFirst = first_name.trim();
     const cleanLast = last_name.trim();
     const cleanPhone = whatsapp_number.trim();
-
-    // Check if donor already has an existing verified record by phone number (prevents name spoofing)
-    const existing = await dbService.findVerifiedDonor({
-      whatsapp_number: cleanPhone
-    });
-
-    if (existing) {
-      console.log(`ℹ️ [Pledge] Returning donor detected: ${existing.reference_code} (${existing.sender_bank_name}). Reusing reference code.`);
-      
-      // Update phone number and name in case it was missing (e.g. from a direct bank transfer) or updated
-      await dbService.updateDonorContact(existing.reference_code, {
-        whatsapp_number: cleanPhone,
-        first_name: cleanFirst,
-        last_name: cleanLast
-      });
-      console.log(`📱 [Pledge] Updated donor contact for ${existing.reference_code}: Phone=${cleanPhone}`);
-      await dbService.addSystemLog('pledge', 'info', `Returning donor pledge: ${existing.reference_code} (${cleanFirst} ${cleanLast})`);
-
-      return res.status(201).json({
-        success: true,
-        message: `Welcome back, ${cleanFirst}! Your transfer will be automatically merged into your existing donation on the live board.`,
-        data: {
-          reference_code: existing.reference_code,
-          first_name: cleanFirst,
-          last_name: cleanLast,
-          bank: {
-            ...config.bank,
-            seal: getBankIntegritySeal()
-          },
-          transfer_narration: existing.reference_code,
-          is_returning_donor: true
-        }
-      });
-    }
-
     const is_anonymous = req.body.is_anonymous === true || req.body.is_anonymous === 'true' || req.body.is_anonymous === 1 || req.body.is_anonymous === '1';
 
-    // Check if donor already has an active pending pledge (e.g. went back to change anonymity or fix typos)
+    // 1. Check if donor already has an active pending pledge (e.g. went back to change anonymity or fix typos before transferring)
     const pendingExisting = await dbService.findPendingDonor({
       whatsapp_number: cleanPhone
     });
@@ -281,6 +246,46 @@ router.post(['/pledge', '/donations/pledge'], async (req, res) => {
           },
           transfer_narration: updated.reference_code,
           is_pending_update: true
+        }
+      });
+    }
+
+    // 2. Option 1 Dual Identity: Check if donor already has an existing verified record with the SAME anonymity setting
+    // Merging happens only when privacy status matches. If privacy status is different, we create a separate record so anonymity is never compromised.
+    const existingSamePrivacy = await dbService.findVerifiedDonor({
+      whatsapp_number: cleanPhone,
+      is_anonymous
+    });
+
+    if (existingSamePrivacy) {
+      console.log(`ℹ️ [Pledge] Returning donor detected with same privacy: ${existingSamePrivacy.reference_code} (${existingSamePrivacy.sender_bank_name}). Reusing reference code.`);
+      
+      // Update phone number and name in case it was missing (e.g. from a direct bank transfer) or updated
+      await dbService.updateDonorContact(existingSamePrivacy.reference_code, {
+        whatsapp_number: cleanPhone,
+        first_name: cleanFirst,
+        last_name: cleanLast
+      });
+      console.log(`📱 [Pledge] Updated donor contact for ${existingSamePrivacy.reference_code}: Phone=${cleanPhone}`);
+      await dbService.addSystemLog('pledge', 'info', `Returning donor pledge (same privacy): ${existingSamePrivacy.reference_code} (${cleanFirst} ${cleanLast}) [Anonymous: ${existingSamePrivacy.is_anonymous}]`);
+
+      return res.status(201).json({
+        success: true,
+        message: is_anonymous
+          ? `Welcome back! Your transfer will be automatically merged into your existing anonymous donation (${existingSamePrivacy.anonymous_code || 'Anonymous'}) on the live board.`
+          : `Welcome back, ${cleanFirst}! Your transfer will be automatically merged into your existing donation on the live board.`,
+        data: {
+          reference_code: existingSamePrivacy.reference_code,
+          first_name: cleanFirst,
+          last_name: cleanLast,
+          is_anonymous: Boolean(existingSamePrivacy.is_anonymous),
+          anonymous_code: existingSamePrivacy.anonymous_code,
+          bank: {
+            ...config.bank,
+            seal: getBankIntegritySeal()
+          },
+          transfer_narration: existingSamePrivacy.reference_code,
+          is_returning_donor: true
         }
       });
     }
