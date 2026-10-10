@@ -44,6 +44,42 @@ async function processBankAlert(rawPayload) {
   if (matchedRef) {
     const donation = await dbService.getDonationByReference(matchedRef);
     if (donation && donation.status === 'pending') {
+      // Check if this donor already has an existing verified record on the board
+      const existingVerified = await dbService.findVerifiedDonor({
+        sender_bank_name: detectedSender || donation.sender_bank_name,
+        whatsapp_number: donation.whatsapp_number
+      });
+
+      if (existingVerified) {
+        console.log(`🔄 [AlertMatcher:Tier 1] Donor previously verified (${existingVerified.reference_code}) submitted a new pledge (${matchedRef})! Merging transfer into primary record...`);
+        const mergedResult = await dbService.mergeAdditionalTransfer(existingVerified.reference_code, {
+          additionalAmount: detectedAmount,
+          senderBankName: detectedSender || existingVerified.sender_bank_name,
+          rawAlert: `Merged repeat pledge ${matchedRef}: ${text.substring(0, 150)}`
+        });
+
+        // Clean up redundant pending pledge
+        await dbService.deleteDonationByReference(matchedRef);
+
+        dispatchAllConfirmations(mergedResult.record, { isAdditional: true, additionalAmount: detectedAmount });
+
+        const bot = getBotInstance();
+        const config = require('../config');
+        if (bot && config.telegram.adminChatId) {
+          bot.sendMessage(
+            config.telegram.adminChatId,
+            `🔄 *REPEAT PLEDGE MERGED (Different Ref Code)*\n\n` +
+            `• *Donor:* ${mergedResult.record.nickname || mergedResult.record.sender_bank_name}\n` +
+            `• *Additional Received:* ₦${Number(detectedAmount).toLocaleString()}\n` +
+            `• *New Total Donation:* ₦${Number(mergedResult.record.amount).toLocaleString()}\n\n` +
+            `✅ Redundant pledge \`${matchedRef}\` merged into \`${existingVerified.reference_code}\`. Zero duplicate rows.`,
+            { parse_mode: 'Markdown' }
+          ).catch(() => {});
+        }
+
+        return { matched: true, reference: existingVerified.reference_code, status: 'verified', merged: true, donation: mergedResult.record, tier: 1 };
+      }
+
       const result = await dbService.verifyDonation(matchedRef, {
         amount: detectedAmount,
         sender_bank_name: detectedSender,
@@ -84,18 +120,70 @@ async function processBankAlert(rawPayload) {
     }
   }
 
-  // Tier 2: Match by Sender Name (First Name + Last Name) for Pending Pledges
+  // Tier 2: Check by Sender Name
   if (detectedSender) {
-    const all = await dbService.getAllDonations(50);
-    const pendingDonations = all.filter(d => d.status === 'pending');
+    const all = await dbService.getAllDonations(100);
+    const verifiedDonations = all.filter(d => d.status === 'verified');
     const senderWords = detectedSender.toLowerCase().split(/\s+/).filter(w => w.length >= 2);
 
+    // 2a. Check if this sender ALREADY has a verified row on the dashboard -> MERGE!
+    const matchedVerified = verifiedDonations.find(d => {
+      const dbName = (d.sender_bank_name || `${d.first_name || ''} ${d.last_name || ''}`).toLowerCase();
+      const fn = (d.first_name || '').toLowerCase();
+      const ln = (d.last_name || '').toLowerCase();
+
+      if (fn && ln && senderWords.includes(fn) && senderWords.includes(ln)) return true;
+      if (dbName && (dbName.includes(detectedSender.toLowerCase()) || detectedSender.toLowerCase().includes(dbName))) return true;
+
+      const matchCount = senderWords.filter(w => dbName.includes(w)).length;
+      return matchCount >= 2;
+    });
+
+    if (matchedVerified) {
+      console.log(`🔄 [AlertMatcher:Tier 2] Verified donor "${matchedVerified.sender_bank_name}" transferred again! Merging additional ₦${detectedAmount}...`);
+      const mergedResult = await dbService.mergeAdditionalTransfer(matchedVerified.reference_code, {
+        additionalAmount: detectedAmount,
+        senderBankName: detectedSender,
+        rawAlert: `Additional transfer merged: ${text.substring(0, 150)}`
+      });
+
+      // Clean up any pending pledge that this donor might have filed prior to this transfer
+      const pendingDonations = all.filter(d => d.status === 'pending');
+      const redundantPledge = pendingDonations.find(d => {
+        const fn = (d.first_name || '').toLowerCase();
+        const ln = (d.last_name || '').toLowerCase();
+        return fn && ln && senderWords.includes(fn) && senderWords.includes(ln);
+      });
+      if (redundantPledge) {
+        await dbService.deleteDonationByReference(redundantPledge.reference_code);
+      }
+
+      dispatchAllConfirmations(mergedResult.record, { isAdditional: true, additionalAmount: detectedAmount });
+
+      const bot = getBotInstance();
+      const config = require('../config');
+      if (bot && config.telegram.adminChatId) {
+        bot.sendMessage(
+          config.telegram.adminChatId,
+          `🔄 *REPEAT TRANSFER MERGED (Matched by Name)*\n\n` +
+          `• *Donor:* ${mergedResult.record.nickname || mergedResult.record.sender_bank_name} (${mergedResult.record.reference_code})\n` +
+          `• *Additional Received:* ₦${Number(detectedAmount).toLocaleString()}\n` +
+          `• *New Total Donation:* ₦${Number(mergedResult.record.amount).toLocaleString()}\n\n` +
+          `✅ Single row on public dashboard updated (zero duplicates).`,
+          { parse_mode: 'Markdown' }
+        ).catch(() => {});
+      }
+
+      return { matched: true, reference: matchedVerified.reference_code, status: 'verified', merged: true, donation: mergedResult.record, tier: 2 };
+    }
+
+    // 2b. If not previously verified, match pending pledge
+    const pendingDonations = all.filter(d => d.status === 'pending');
     const matchedByName = pendingDonations.find(d => {
       const dbName = (d.sender_bank_name || `${d.first_name || ''} ${d.last_name || ''}`).toLowerCase();
       const fn = (d.first_name || '').toLowerCase();
       const ln = (d.last_name || '').toLowerCase();
 
-      // Check if both first and last name match words in the bank sender name
       if (fn && ln && senderWords.includes(fn) && senderWords.includes(ln)) return true;
       if (dbName && (dbName.includes(detectedSender.toLowerCase()) || detectedSender.toLowerCase().includes(dbName))) return true;
 
@@ -115,47 +203,6 @@ async function processBankAlert(rawPayload) {
       dispatchAllConfirmations(result.record, bot);
 
       return { matched: true, reference: matchedByName.reference_code, status: 'verified', donation: result.record, tier: 2 };
-    }
-
-    // Tier 2b: Match repeat transfer from an ALREADY VERIFIED donor by Sender Name -> MERGE!
-    const verifiedDonations = all.filter(d => d.status === 'verified');
-    const matchedVerified = verifiedDonations.find(d => {
-      const dbName = (d.sender_bank_name || `${d.first_name || ''} ${d.last_name || ''}`).toLowerCase();
-      const fn = (d.first_name || '').toLowerCase();
-      const ln = (d.last_name || '').toLowerCase();
-
-      if (fn && ln && senderWords.includes(fn) && senderWords.includes(ln)) return true;
-      if (dbName && (dbName.includes(detectedSender.toLowerCase()) || detectedSender.toLowerCase().includes(dbName))) return true;
-
-      const matchCount = senderWords.filter(w => dbName.includes(w)).length;
-      return matchCount >= 2;
-    });
-
-    if (matchedVerified) {
-      console.log(`🔄 [AlertMatcher:Tier 2b] Existing verified donor "${matchedVerified.sender_bank_name}" transferred again! Merging additional ₦${detectedAmount}...`);
-      const mergedResult = await dbService.mergeAdditionalTransfer(matchedVerified.reference_code, {
-        additionalAmount: detectedAmount,
-        senderBankName: detectedSender,
-        rawAlert: `Additional transfer merged: ${text.substring(0, 150)}`
-      });
-
-      dispatchAllConfirmations(mergedResult.record, { isAdditional: true, additionalAmount: detectedAmount });
-
-      const bot = getBotInstance();
-      const config = require('../config');
-      if (bot && config.telegram.adminChatId) {
-        bot.sendMessage(
-          config.telegram.adminChatId,
-          `🔄 *REPEAT TRANSFER MERGED (Matched by Name)*\n\n` +
-          `• *Donor:* ${mergedResult.record.nickname || mergedResult.record.sender_bank_name} (${mergedResult.record.reference_code})\n` +
-          `• *Additional Received:* ₦${Number(detectedAmount).toLocaleString()}\n` +
-          `• *New Total Donation:* ₦${Number(mergedResult.record.amount).toLocaleString()}\n\n` +
-          `✅ Single row on public dashboard updated (no duplicates).`,
-          { parse_mode: 'Markdown' }
-        ).catch(() => {});
-      }
-
-      return { matched: true, reference: matchedVerified.reference_code, status: 'verified', merged: true, donation: mergedResult.record, tier: 2 };
     }
   }
 

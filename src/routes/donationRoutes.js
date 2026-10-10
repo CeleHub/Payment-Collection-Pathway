@@ -47,6 +47,28 @@ router.post(['/pledge', '/donations/pledge'], async (req, res) => {
     const cleanLast = last_name.trim();
     const cleanPhone = whatsapp_number.trim();
 
+    // Check if donor already has an existing verified record
+    const existing = await dbService.findVerifiedDonor({
+      sender_bank_name: `${cleanFirst} ${cleanLast}`,
+      whatsapp_number: cleanPhone
+    });
+
+    if (existing) {
+      console.log(`ℹ️ [Pledge] Returning donor detected: ${existing.reference_code} (${existing.sender_bank_name}). Reusing reference code.`);
+      return res.status(201).json({
+        success: true,
+        message: `Welcome back, ${cleanFirst}! Your transfer will be automatically merged into your existing donation on the live board.`,
+        data: {
+          reference_code: existing.reference_code,
+          first_name: cleanFirst,
+          last_name: cleanLast,
+          bank: config.bank,
+          transfer_narration: existing.reference_code,
+          is_returning_donor: true
+        }
+      });
+    }
+
     // Create database entry with pending status
     const record = await dbService.createDonation({
       first_name: cleanFirst,

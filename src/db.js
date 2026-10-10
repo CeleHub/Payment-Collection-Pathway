@@ -1,7 +1,8 @@
 const sqlite3 = require('sqlite3').verbose();
 const path = require('path');
+const config = require('./config');
 
-const dbPath = path.resolve(__dirname, '../database.sqlite');
+const dbPath = path.resolve(config.dataDir, 'database.sqlite');
 const db = new sqlite3.Database(dbPath, (err) => {
   if (err) {
     console.error('❌ Failed to connect to SQLite database:', err.message);
@@ -172,6 +173,56 @@ const dbService = {
         dbService.getDonationByReference(existingRef).then(row => {
           resolve({ merged: true, record: row, additionalAmount: amount });
         }).catch(reject);
+      });
+    });
+  },
+
+  // Finds an existing verified donor matching either bank name (fuzzy/exact) or phone number
+  findVerifiedDonor: ({ sender_bank_name, whatsapp_number }) => {
+    return new Promise((resolve, reject) => {
+      const sql = `SELECT * FROM donations WHERE status = 'verified' ORDER BY id ASC`;
+      db.all(sql, [], (err, rows) => {
+        if (err) return reject(err);
+        if (!rows || rows.length === 0) return resolve(null);
+
+        // 1. Check phone match if available
+        if (whatsapp_number) {
+          const cleanPhone = whatsapp_number.replace(/[^0-9]/g, '');
+          const phoneMatch = rows.find(r => {
+            if (!r.whatsapp_number) return false;
+            const rPhone = r.whatsapp_number.replace(/[^0-9]/g, '');
+            return rPhone === cleanPhone || (cleanPhone.length >= 10 && (rPhone.endsWith(cleanPhone) || cleanPhone.endsWith(rPhone)));
+          });
+          if (phoneMatch) return resolve(phoneMatch);
+        }
+
+        // 2. Check name match
+        if (sender_bank_name) {
+          const searchWords = sender_bank_name.toLowerCase().split(/\s+/).filter(w => w.length >= 2);
+          const nameMatch = rows.find(r => {
+            const dbName = (r.sender_bank_name || `${r.first_name || ''} ${r.last_name || ''}`).toLowerCase();
+            const fn = (r.first_name || '').toLowerCase();
+            const ln = (r.last_name || '').toLowerCase();
+
+            if (fn && ln && searchWords.includes(fn) && searchWords.includes(ln)) return true;
+            if (dbName && (dbName.includes(sender_bank_name.toLowerCase()) || sender_bank_name.toLowerCase().includes(dbName))) return true;
+
+            const matchCount = searchWords.filter(w => dbName.includes(w)).length;
+            return matchCount >= 2;
+          });
+          if (nameMatch) return resolve(nameMatch);
+        }
+
+        resolve(null);
+      });
+    });
+  },
+
+  deleteDonationByReference: (refCode) => {
+    return new Promise((resolve, reject) => {
+      db.run(`DELETE FROM donations WHERE reference_code = ? COLLATE NOCASE`, [refCode], function(err) {
+        if (err) return reject(err);
+        resolve({ changes: this.changes });
       });
     });
   },

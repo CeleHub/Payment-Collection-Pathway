@@ -5,6 +5,7 @@ module.exports = {
   port: process.env.PORT || 3000,
   nodeEnv: process.env.NODE_ENV || 'development',
   baseUrl: process.env.BASE_URL || 'http://localhost:3000',
+  dataDir: process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.resolve(__dirname, '..'),
 
   // Tribute / Honoree config
   honoreeName: process.env.HONOREE_NAME || 'Our Honoree',

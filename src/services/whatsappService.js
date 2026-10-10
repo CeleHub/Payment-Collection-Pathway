@@ -20,7 +20,7 @@ async function initWhatsAppBridge() {
   isConnecting = true;
 
   try {
-    const authFolder = path.resolve(__dirname, '../../whatsapp_auth');
+    const authFolder = path.resolve(config.dataDir, 'whatsapp_auth');
     const { state, saveCreds } = await useMultiFileAuthState(authFolder);
 
     sock = makeWASocket({
