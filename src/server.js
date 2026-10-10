@@ -18,7 +18,12 @@ app.use(express.static(path.join(__dirname, '../public')));
 // Mount API routes
 app.use('/api', donationRoutes);
 
-// Friendly URL aliases
+// Friendly URL aliases & Favicon
+app.get('/favicon.ico', (req, res) => {
+  res.type('image/svg+xml');
+  res.sendFile(path.join(__dirname, '../public/favicon.svg'));
+});
+
 app.get('/dashboard', (req, res) => {
   res.sendFile(path.join(__dirname, '../public/dashboard.html'));
 });
