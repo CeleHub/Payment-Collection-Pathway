@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const crypto = require('crypto');
 const config = require('../config');
 const { dbService, isPostgres } = require('../db');
 const { scheduleDelayedPledgeAlert, notifyAdminNewPledge, getBotInstance } = require('../services/telegramBot');
@@ -7,18 +8,141 @@ const { dispatchAllConfirmations } = require('../services/notifier');
 const { processBankAlert } = require('../services/alertMatcher');
 
 /**
- * Admin PIN Authentication Middleware
+ * Bank Integrity Seal (HMAC-SHA256)
+ * Generates an unforgeable cryptographic seal of the receiving bank details
  */
-function requireAdminPin(req, res, next) {
-  const pin = req.headers['x-admin-pin'] || req.query.pin || req.body?.pin;
-  if (!pin || pin.toString().trim() !== (config.adminPin || '7788').toString().trim()) {
-    return res.status(401).json({ success: false, error: 'Unauthorized: Invalid Admin PIN' });
-  }
-  next();
+function getBankIntegritySeal() {
+  const secret = config.webhookSecret || 'bank-integrity-salt';
+  const payload = `${config.bank.name}|${config.bank.accountNumber}|${config.bank.accountName}`;
+  return crypto.createHmac('sha256', secret).update(payload).digest('hex');
 }
 
 /**
- * 1. Public Configuration Endpoint
+ * Anti-Brute-Force Lockout & Ephemeral Token Storage
+ */
+const loginAttempts = new Map(); // ip -> { attempts, lockedUntil, lastAttempt }
+const activeAdminTokens = new Map(); // token -> { ip, expiresAt }
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes lockout
+
+function getClientIp(req) {
+  return (
+    req.headers['x-forwarded-for']?.split(',')[0].trim() ||
+    req.socket?.remoteAddress ||
+    '127.0.0.1'
+  );
+}
+
+function checkRateLimitAndLockout(ip) {
+  const record = loginAttempts.get(ip);
+  if (!record) return { locked: false, attempts: 0 };
+
+  const now = Date.now();
+  if (record.lockedUntil && record.lockedUntil > now) {
+    const remainingMinutes = Math.ceil((record.lockedUntil - now) / 60000);
+    return { locked: true, remainingMinutes, attempts: record.attempts };
+  }
+
+  if (record.lockedUntil && record.lockedUntil <= now) {
+    loginAttempts.delete(ip);
+    return { locked: false, attempts: 0 };
+  }
+
+  return { locked: false, attempts: record.attempts };
+}
+
+function recordFailedAttempt(ip) {
+  const now = Date.now();
+  const record = loginAttempts.get(ip) || { attempts: 0, lastAttempt: now };
+  record.attempts += 1;
+  record.lastAttempt = now;
+
+  if (record.attempts >= MAX_FAILED_ATTEMPTS) {
+    record.lockedUntil = now + LOCKOUT_DURATION_MS;
+    console.warn(`🚨 [Security Lockout] IP ${ip} exceeded ${MAX_FAILED_ATTEMPTS} failed PIN attempts. Locked out for 15 minutes!`);
+  }
+  loginAttempts.set(ip, record);
+}
+
+function clearFailedAttempts(ip) {
+  loginAttempts.delete(ip);
+}
+
+function generateAdminSessionToken(ip) {
+  const token = crypto.randomBytes(32).toString('hex');
+  const expiresAt = Date.now() + (2 * 60 * 60 * 1000); // 2 hours
+  activeAdminTokens.set(token, { ip, expiresAt });
+  return token;
+}
+
+function isValidAdminToken(token) {
+  if (!token) return false;
+  const session = activeAdminTokens.get(token);
+  if (!session) return false;
+  if (Date.now() > session.expiresAt) {
+    activeAdminTokens.delete(token);
+    return false;
+  }
+  return true;
+}
+
+function verifyPinConstantTime(candidatePin, expectedPin) {
+  if (!candidatePin) return false;
+  const candBuf = Buffer.from(candidatePin.toString().trim());
+  const expBuf = Buffer.from(expectedPin.toString().trim());
+  if (candBuf.length !== expBuf.length) return false;
+  return crypto.timingSafeEqual(candBuf, expBuf);
+}
+
+/**
+ * Admin Authentication Middleware with Brute Force Defense & Ephemeral Token Validation
+ */
+function requireAdminPin(req, res, next) {
+  const ip = getClientIp(req);
+  const { locked, remainingMinutes } = checkRateLimitAndLockout(ip);
+  if (locked) {
+    return res.status(429).json({
+      success: false,
+      error: `Security Lockout: Too many failed authentication attempts. Access from your address is locked for ${remainingMinutes} more minute(s).`
+    });
+  }
+
+  // 1. Check Ephemeral Session Token Header
+  const token = req.headers['x-admin-token'] || (req.headers['authorization']?.startsWith('Bearer ') ? req.headers['authorization'].slice(7) : null);
+  if (token && isValidAdminToken(token)) {
+    return next();
+  }
+
+  // 2. Check Admin PIN with constant-time comparison
+  const pin = req.headers['x-admin-pin'] || req.query.pin || req.body?.pin;
+  const expectedPin = (config.adminPin || '7788').toString().trim();
+
+  if (pin) {
+    const cleanPin = pin.toString().trim();
+    if (isValidAdminToken(cleanPin)) {
+      return next();
+    }
+
+    if (verifyPinConstantTime(cleanPin, expectedPin)) {
+      return next();
+    }
+
+    // Invalid PIN provided - penalize brute force attempt
+    recordFailedAttempt(ip);
+    const updated = checkRateLimitAndLockout(ip);
+    if (updated.locked) {
+      return res.status(429).json({
+        success: false,
+        error: `Security Lockout: Too many failed PIN attempts. Access locked for 15 minutes.`
+      });
+    }
+  }
+
+  return res.status(401).json({ success: false, error: 'Unauthorized: Invalid Admin Credentials' });
+}
+
+/**
+ * 1. Public Configuration Endpoint (Includes Cryptographic Bank Seal)
  */
 router.get('/config', (req, res) => {
   res.json({
@@ -28,7 +152,8 @@ router.get('/config', (req, res) => {
       accountNumber: config.bank.accountNumber,
       accountName: config.bank.accountName,
       currencyCode: config.bank.currencyCode,
-      currencySymbol: config.bank.currencySymbol
+      currencySymbol: config.bank.currencySymbol,
+      seal: getBankIntegritySeal()
     }
   });
 });
@@ -82,7 +207,10 @@ router.post(['/pledge', '/donations/pledge'], async (req, res) => {
           reference_code: existing.reference_code,
           first_name: cleanFirst,
           last_name: cleanLast,
-          bank: config.bank,
+          bank: {
+            ...config.bank,
+            seal: getBankIntegritySeal()
+          },
           transfer_narration: existing.reference_code,
           is_returning_donor: true
         }
@@ -111,7 +239,10 @@ router.post(['/pledge', '/donations/pledge'], async (req, res) => {
         reference_code: record.reference_code,
         first_name: cleanFirst,
         last_name: cleanLast,
-        bank: config.bank,
+        bank: {
+          ...config.bank,
+          seal: getBankIntegritySeal()
+        },
         transfer_narration: record.reference_code
       }
     });
@@ -352,15 +483,53 @@ router.post('/whatsapp/reconnect', requireAdminPin, async (req, res) => {
  * 7. Admin Dashboard Endpoints (Protected by ADMIN_PIN)
  */
 
-// Check PIN validity
-router.post('/admin/auth', (req, res) => {
-  const { pin } = req.body;
-  if (!pin || pin.toString().trim() !== (config.adminPin || '7788').toString().trim()) {
-    return res.status(401).json({ success: false, error: 'Incorrect Admin PIN. Access denied.' });
+// Check PIN validity with Anti-Brute-Force & Lockout Defense
+router.post('/admin/auth', async (req, res) => {
+  const ip = getClientIp(req);
+  const { locked, remainingMinutes } = checkRateLimitAndLockout(ip);
+  if (locked) {
+    return res.status(429).json({
+      success: false,
+      error: `Security Lockout: Too many failed PIN attempts. Access from your address is locked for ${remainingMinutes} more minute(s).`
+    });
   }
+
+  const { pin } = req.body;
+  const expectedPin = (config.adminPin || '7788').toString().trim();
+
+  const isValid = pin && verifyPinConstantTime(pin.toString(), expectedPin);
+
+  if (!isValid) {
+    recordFailedAttempt(ip);
+    // Artificial throttle delay (500ms) to neutralize automated brute force in console
+    await new Promise(r => setTimeout(r, 500));
+
+    const updated = checkRateLimitAndLockout(ip);
+    const attemptsLeft = Math.max(0, MAX_FAILED_ATTEMPTS - (updated.attempts || 1));
+    const warning = attemptsLeft > 0 
+      ? `Incorrect Admin PIN. ${attemptsLeft} attempt(s) remaining before 15-minute security lockout.`
+      : `Security Lockout: Too many failed PIN attempts. Access locked for 15 minutes.`;
+
+    await dbService.addSystemLog('admin', 'warn', `Failed admin login attempt from ${ip}. Attempts remaining: ${attemptsLeft}`);
+
+    return res.status(updated.locked ? 429 : 401).json({
+      success: false,
+      error: warning
+    });
+  }
+
+  // Clear failed attempts upon successful login
+  clearFailedAttempts(ip);
+
+  // Generate ephemeral 2-hour cryptographic session token
+  const token = generateAdminSessionToken(ip);
+
+  await dbService.addSystemLog('admin', 'info', `Successful admin authentication from ${ip}`);
+
   res.json({
     success: true,
     message: 'Authenticated successfully',
+    token,
     honoreeName: config.honoreeName
   });
 });

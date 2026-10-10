@@ -120,6 +120,11 @@
         </p>
       </div>
 
+      <!-- Anti-Tamper Security Alert (Hidden by default) -->
+      <div id="tamperAlertBox" style="display: none; background: rgba(239, 68, 68, 0.15); border: 1px solid #ef4444; color: #fca5a5; padding: 12px 14px; border-radius: var(--radius-sm); font-size: 13px; margin-bottom: 14px; text-align: left; line-height: 1.5;">
+        <strong>🚨 Security Alert:</strong> Unauthorized attempt to alter destination bank details was detected and blocked. The verified official account number has been preserved.
+      </div>
+
       <div class="bank-detail-box">
         <div class="bank-row">
           <span class="bank-label">Destination Bank</span>
@@ -128,7 +133,7 @@
         <div class="bank-row">
           <span class="bank-label">Account Number</span>
           <span class="bank-val">
-            <span id="modalAccountNum" style="font-family: var(--font-mono); font-size: 16px; letter-spacing: 0.05em; color: #fff;">8012345678</span>
+            <span id="modalAccountNum" style="font-family: var(--font-mono); font-size: 16px; letter-spacing: 0.05em; color: #fff;">Loading verified account...</span>
             <button class="copy-btn" type="button" onclick="copyToClipboard('modalAccountNum', this)">Copy</button>
           </span>
         </div>
@@ -146,8 +151,8 @@
       </div>
 
       <div class="alert-callout">
-        <strong>Automated Real-Time Confirmation:</strong><br>
-        Send any amount from your banking app. Once received, our system auto-reconciles your transfer and sends your personal WhatsApp link to dedicate your tribute.
+        <strong>Anti-Fraud Security Notice:</strong><br>
+        Always confirm that the recipient account name in your bank app matches <strong id="modalAccountNameNotice">the official memorial fund</strong> before sending money. Once received, our system auto-reconciles your transfer and sends your personal WhatsApp link to dedicate your tribute.
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 24px;">

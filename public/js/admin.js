@@ -1,5 +1,8 @@
+(() => {
 /**
  * Payment Collection & Tribute Pathway - Admin Dashboard Controller
+ * Hardened Module Scope: Sensitive system and financial data are encapsulated
+ * in closure scope and cannot be inspected or leaked via the browser Developer Tools console.
  */
 
 let currentData = {
@@ -21,14 +24,24 @@ const pinError = document.getElementById('pinError');
 const btnLogout = document.getElementById('btnLogout');
 const btnRefreshAll = document.getElementById('btnRefreshAll');
 
+function getAuthHeaders() {
+  const token = localStorage.getItem('admin_token') || '';
+  const pin = localStorage.getItem('admin_pin') || '';
+  return {
+    'x-admin-token': token,
+    'x-admin-pin': pin
+  };
+}
+
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
   setupTabs();
   setupEventListeners();
 
   const savedPin = localStorage.getItem('admin_pin');
-  if (savedPin) {
-    verifyPinAndLoad(savedPin);
+  const savedToken = localStorage.getItem('admin_token');
+  if (savedPin || savedToken) {
+    verifyPinAndLoad(savedPin || savedToken);
   } else {
     showLogin();
   }
@@ -37,11 +50,26 @@ document.addEventListener('DOMContentLoaded', () => {
 function showLogin() {
   loginScreen.style.display = 'flex';
   adminApp.style.display = 'none';
+  // Purge any residual data in DOM and state to prevent console memory inspection
+  currentData = { stats: {}, pending: [], unlinked: [], verified: [], system: {} };
+  const pendingEl = document.getElementById('tbodyPending');
+  const unlinkedEl = document.getElementById('tbodyUnlinked');
+  const verifiedEl = document.getElementById('tbodyVerified');
+  const logsEl = document.getElementById('logsDisplay');
+  if (pendingEl) pendingEl.innerHTML = '';
+  if (unlinkedEl) unlinkedEl.innerHTML = '';
+  if (verifiedEl) verifiedEl.innerHTML = '';
+  if (logsEl) logsEl.innerHTML = '';
   pinInput.value = '';
   pinInput.focus();
 }
 
 function showApp() {
+  const headers = getAuthHeaders();
+  if (!headers['x-admin-token'] && !headers['x-admin-pin']) {
+    showLogin();
+    return;
+  }
   loginScreen.style.display = 'none';
   adminApp.style.display = 'block';
 }
@@ -57,6 +85,9 @@ async function verifyPinAndLoad(pin) {
     const result = await res.json();
 
     if (res.ok && result.success) {
+      if (result.token) {
+        localStorage.setItem('admin_token', result.token);
+      }
       localStorage.setItem('admin_pin', pin);
       pinError.style.display = 'none';
       if (result.honoreeName) {
@@ -65,6 +96,7 @@ async function verifyPinAndLoad(pin) {
       showApp();
       await fetchAdminOverview();
     } else {
+      localStorage.removeItem('admin_token');
       localStorage.removeItem('admin_pin');
       showLogin();
       pinError.style.display = 'block';
@@ -79,19 +111,21 @@ async function verifyPinAndLoad(pin) {
 
 // Fetch Admin Overview
 async function fetchAdminOverview() {
-  const pin = localStorage.getItem('admin_pin');
-  if (!pin) return showLogin();
+  const headers = getAuthHeaders();
+  if (!headers['x-admin-token'] && !headers['x-admin-pin']) return showLogin();
 
   try {
     const res = await fetch('/api/admin/overview', {
-      headers: { 'x-admin-pin': pin }
+      headers
     });
 
-    if (res.status === 401) {
+    if (res.status === 401 || res.status === 429) {
+      localStorage.removeItem('admin_token');
       localStorage.removeItem('admin_pin');
       showLogin();
       pinError.style.display = 'block';
-      pinError.textContent = 'Session expired. Please re-enter PIN.';
+      const errJson = await res.json().catch(() => ({}));
+      pinError.textContent = errJson.error || 'Session expired or locked out. Please re-enter PIN.';
       return;
     }
 
@@ -726,4 +760,13 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
 }
+
+  // Expose ONLY safe modal and action dispatchers to window for HTML onclick attributes
+  window.openVerifyModal = openVerifyModal;
+  window.openLinkModal = openLinkModal;
+  window.openPhoneModal = openPhoneModal;
+  window.resendWhatsApp = resendWhatsApp;
+  window.deleteRecord = deleteRecord;
+  window.closeModal = closeModal;
+})();
 

@@ -1,4 +1,44 @@
 let currentConfig = null;
+let verifiedBank = null;
+
+// Anti-Tampering Shield Watchdog for Bank Remittance Details
+function installAntiTamperingShield() {
+  const accountNumEl = document.getElementById('modalAccountNum');
+  const bankNameEl = document.getElementById('modalBankName');
+  const accountNameEl = document.getElementById('modalAccountName');
+  if (!accountNumEl || !window.MutationObserver) return;
+
+  const observer = new MutationObserver(() => {
+    if (!verifiedBank || !verifiedBank.accountNumber) return;
+
+    let tampered = false;
+    if (accountNumEl.textContent.trim() !== verifiedBank.accountNumber) {
+      accountNumEl.textContent = verifiedBank.accountNumber;
+      tampered = true;
+    }
+    if (bankNameEl && bankNameEl.textContent.trim() !== verifiedBank.name) {
+      bankNameEl.textContent = verifiedBank.name;
+      tampered = true;
+    }
+    if (accountNameEl && accountNameEl.textContent.trim() !== verifiedBank.accountName) {
+      accountNameEl.textContent = verifiedBank.accountName;
+      tampered = true;
+    }
+
+    if (tampered) {
+      console.warn('🚨 [SECURITY SHIELD] Attempted alteration of destination bank details detected and blocked.');
+      const alertBox = document.getElementById('tamperAlertBox');
+      if (alertBox) {
+        alertBox.style.display = 'block';
+        setTimeout(() => { alertBox.style.display = 'none'; }, 6000);
+      }
+    }
+  });
+
+  observer.observe(accountNumEl, { childList: true, characterData: true, subtree: true });
+  if (bankNameEl) observer.observe(bankNameEl, { childList: true, characterData: true, subtree: true });
+  if (accountNameEl) observer.observe(accountNameEl, { childList: true, characterData: true, subtree: true });
+}
 
 // Load Config from Backend
 async function loadConfig() {
@@ -17,14 +57,21 @@ async function loadConfig() {
     }
 
     if (data.bank) {
+      verifiedBank = Object.freeze({ ...data.bank });
+
       const bankNameEl = document.getElementById('modalBankName');
-      if (bankNameEl) bankNameEl.textContent = data.bank.name;
+      if (bankNameEl) bankNameEl.textContent = verifiedBank.name;
 
       const accountNumEl = document.getElementById('modalAccountNum');
-      if (accountNumEl) accountNumEl.textContent = data.bank.accountNumber;
+      if (accountNumEl) accountNumEl.textContent = verifiedBank.accountNumber;
 
       const accountNameEl = document.getElementById('modalAccountName');
-      if (accountNameEl) accountNameEl.textContent = data.bank.accountName;
+      if (accountNameEl) accountNameEl.textContent = verifiedBank.accountName;
+
+      const noticeEl = document.getElementById('modalAccountNameNotice');
+      if (noticeEl) noticeEl.textContent = `"${verifiedBank.accountName}"`;
+
+      installAntiTamperingShield();
     }
   } catch (err) {
     console.error('Failed to load portal configuration:', err);
@@ -100,11 +147,16 @@ if (form) {
   });
 }
 
-// Tactile Clipboard Helper with Instant On-Click Visual Feedback
+// Tactile Clipboard Helper with Anti-Diversion Protection
 function copyToClipboard(elementId, btnElement) {
   const el = document.getElementById(elementId);
   if (!el) return;
-  const text = el.textContent.trim();
+
+  // Anti-Diversion Shield: Always copy from sealed bank object rather than potentially modified DOM
+  let text = el.textContent.trim();
+  if (elementId === 'modalAccountNum' && verifiedBank && verifiedBank.accountNumber) {
+    text = verifiedBank.accountNumber;
+  }
 
   const btn = btnElement || (window.event ? (window.event.currentTarget || window.event.target) : null);
 
