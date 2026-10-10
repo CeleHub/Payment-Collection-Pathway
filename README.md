@@ -207,7 +207,7 @@ This architecture runs completely **$0/month free** with zero data loss and pers
    - `IMAP_ENABLED`: `true`
    - `IMAP_USER`: `your_email@gmail.com`
    - `IMAP_PASS`: `your_16_character_app_password`
-   - `BASE_URL`: `https://[your-app-name].onrender.com`
+   *(Note: `BASE_URL` is detected automatically by Render, so you don't need to add it!)*
 6. Click **Deploy Web Service**!
 
 ### Step 3: Connect WhatsApp (Scan Once)
