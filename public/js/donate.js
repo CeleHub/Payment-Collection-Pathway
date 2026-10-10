@@ -232,5 +232,33 @@ function closeModalAndRedirect() {
   window.location.href = '/dashboard';
 }
 
+// Initialize and synchronize custom tactile checkbox UI
+function initAnonymousCheckbox() {
+  const anonInput = document.getElementById('is_anonymous');
+  const anonContainer = document.getElementById('anonCheckboxContainer');
+  if (!anonInput || !anonContainer) return;
+
+  const updateState = () => {
+    if (anonInput.checked) {
+      anonContainer.classList.add('checked');
+    } else {
+      anonContainer.classList.remove('checked');
+    }
+  };
+
+  anonInput.addEventListener('change', updateState);
+
+  // If clicked directly on container padding outside label
+  anonContainer.addEventListener('click', (e) => {
+    if (e.target === anonContainer) {
+      anonInput.checked = !anonInput.checked;
+      updateState();
+    }
+  });
+
+  updateState();
+}
+
 // Initialize on page load
 loadConfig();
+initAnonymousCheckbox();
