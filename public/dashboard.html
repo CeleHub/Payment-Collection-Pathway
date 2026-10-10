@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tribute & Donation Dashboard</title>
+  <title>Memorial Fund & Tribute Board</title>
   <link rel="stylesheet" href="/css/style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,32 +17,40 @@
         <span class="pulse-dot"></span>
         <span id="honoreeTag">Live Memorial Fund & Tribute Board</span>
       </div>
-      <h1 class="app-title" id="pageTitle">Tribute Board & Fund Collection</h1>
+      <h1 class="app-title" id="pageTitle">Memorial Fund & Tribute Board</h1>
       <p class="app-subtitle" id="pageSubtitle">
-        All verified donations, remarks, and tributes. Anyone with this link can view the latest verified records.
+        All verified donations, remarks, and tributes. Updated automatically in real time as bank transfers are verified.
       </p>
     </header>
 
     <!-- Stats Bar -->
     <div class="stats-grid">
       <div class="stat-card">
-        <div class="stat-icon">💰</div>
+        <div class="stat-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary-accent);"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>
+        </div>
         <div class="stat-info">
           <h3>Total Funds Raised</h3>
           <div class="stat-value" id="statTotalAmount">₦0.00</div>
         </div>
       </div>
+
       <div class="stat-card">
-        <div class="stat-icon">👥</div>
+        <div class="stat-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary-accent);"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        </div>
         <div class="stat-info">
           <h3>Verified Donors</h3>
           <div class="stat-value" id="statTotalDonors">0</div>
         </div>
       </div>
+
       <div class="stat-card">
-        <div class="stat-icon">⏱️</div>
+        <div class="stat-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--warning);"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        </div>
         <div class="stat-info">
-          <h3>Pending Approvals</h3>
+          <h3>Awaiting Transfer</h3>
           <div class="stat-value" id="statPendingCount">0</div>
         </div>
       </div>
@@ -51,23 +59,27 @@
     <!-- Toolbar & Search -->
     <div class="toolbar">
       <div class="search-box">
-        <span class="search-icon">🔍</span>
-        <input type="text" id="searchInput" placeholder="Search by name, nickname, or remarks...">
+        <span class="search-icon">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        </span>
+        <input type="text" id="searchInput" placeholder="Search by donor name, nickname, or remarks...">
       </div>
 
-      <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
         <div class="refresh-status">
           <span class="pulse-dot"></span>
-          <span id="lastUpdatedText">Live: Updated just now</span>
+          <span id="lastUpdatedText">Live Feed</span>
         </div>
         <button class="btn btn-secondary btn-sm" id="refreshBtn">
-          🔄 Refresh
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          <span>Refresh</span>
         </button>
         <button class="btn btn-secondary btn-sm" id="exportBtn">
-          📥 Download CSV
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Export CSV</span>
         </button>
         <a href="/donate" class="btn btn-primary btn-sm">
-          + Make a Donation
+          <span>+ Make a Donation</span>
         </a>
       </div>
     </div>
@@ -77,18 +89,18 @@
       <table id="donationsTable">
         <thead>
           <tr>
-            <th style="width: 60px;">#</th>
-            <th>Name of Sender <br><span style="font-weight: normal; font-size: 11px; color: #888;">(From Bank Transfer)</span></th>
+            <th style="width: 50px;">#</th>
+            <th>Donor (Bank Name)</th>
             <th>Common Name / Nickname</th>
             <th>Amount</th>
-            <th>Remark</th>
+            <th>Remarks</th>
             <th id="thFinalWords">Final Words to Honoree</th>
-            <th>Date Verified</th>
+            <th>Verified Date</th>
           </tr>
         </thead>
         <tbody id="tableBody">
           <tr>
-            <td colspan="7" style="text-align: center; padding: 40px; color: var(--text-secondary);">
+            <td colspan="7" style="text-align: center; padding: 48px; color: var(--text-muted);">
               Loading verified records...
             </td>
           </tr>
@@ -97,16 +109,15 @@
     </div>
 
     <!-- Navigation Footer -->
-    <div class="nav-links" style="display: flex; gap: 16px; justify-content: center; align-items: center; margin-top: 32px; flex-wrap: wrap;">
-      <a href="/donate">✍️ Submit a New Tribute & Donation</a>
-      <span style="color: var(--border);">•</span>
-      <a href="/whatsapp" style="color: var(--text-secondary); text-decoration: none; font-size: 14px;">📱 WhatsApp Bridge</a>
-      <span style="color: var(--border);">•</span>
-      <a href="/admin" style="color: var(--text-secondary); text-decoration: none; font-size: 14px;">🔐 Admin Portal</a>
+    <div class="nav-links">
+      <a href="/donate">Submit a New Donation & Tribute</a>
+      <span style="color: var(--border-strong);">•</span>
+      <a href="/whatsapp">WhatsApp Bridge</a>
+      <span style="color: var(--border-strong);">•</span>
+      <a href="/admin">Admin Portal</a>
     </div>
   </div>
 
   <script src="/js/dashboard.js"></script>
 </body>
 </html>
-

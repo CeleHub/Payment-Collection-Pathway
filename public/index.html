@@ -14,12 +14,12 @@
     <!-- Header -->
     <header class="app-header">
       <div class="badge-tag">
-        <span>🕊️</span>
-        <span id="honoreeTag">Honoring a Special Life</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary-accent);"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span id="honoreeTag">Official Memorial Fund & Tribute Portal</span>
       </div>
       <h1 class="app-title" id="pageTitle">Donation & Tribute Portal</h1>
       <p class="app-subtitle" id="pageSubtitle">
-        Complete the quick details below, make your transfer to PalmPay, and receive your instant confirmation link on WhatsApp to add your personal tribute and nickname.
+        Register your details below, complete your bank transfer, and instantly receive your personal WhatsApp link to dedicate a heartfelt tribute on the public memorial board.
       </p>
     </header>
 
@@ -29,25 +29,27 @@
       <div class="steps-box">
         <div class="step-item">
           <div class="step-num">1</div>
-          <div class="step-text">Enter name & WhatsApp number</div>
+          <div class="step-text">Register Your Name & WhatsApp</div>
         </div>
         <div class="step-item">
           <div class="step-num">2</div>
-          <div class="step-text">Transfer to PalmPay account</div>
+          <div class="step-text">Make Your Bank Transfer</div>
         </div>
         <div class="step-item">
           <div class="step-num">3</div>
-          <div class="step-text">Receive WhatsApp link to add tribute</div>
+          <div class="step-text">Receive Instant WhatsApp Link</div>
         </div>
       </div>
 
-      <!-- Critical Warning Notice Banner -->
+      <!-- Verification Notice Banner -->
       <div class="warning-banner">
-        <div class="warning-icon">⚠️</div>
+        <div class="warning-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--warning);"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        </div>
         <div class="warning-content">
-          <strong>Important Notice:</strong>
+          <strong>Accuracy Notice for Automated Reconciliation:</strong>
           <p>
-            Please enter your <strong>First Name</strong> and <strong>Last Name</strong> exactly as they appear on your bank account, and provide a <strong>functional WhatsApp phone number</strong>. Inputting a wrong name or WhatsApp number could lead to the system not confirming your transfer properly.
+            Please provide your <strong>First Name</strong> and <strong>Last Name</strong> exactly as registered on your bank account. Our automated system matches your transfer in real time to instantly deliver your tribute link via WhatsApp.
           </p>
         </div>
       </div>
@@ -59,36 +61,36 @@
           <!-- First Name -->
           <div class="form-group">
             <label for="first_name">
-              First Name <span style="color:#d83b01;">*</span>
-              <span class="label-desc">(As it appears on your bank account)</span>
+              First Name <span style="color: var(--danger);">*</span>
+              <span class="label-desc">(Bank Account First Name)</span>
             </label>
-            <input type="text" id="first_name" name="first_name" placeholder="e.g., Mariam" required autocomplete="given-name">
+            <input type="text" id="first_name" name="first_name" placeholder="e.g. Mariam" required autocomplete="given-name">
           </div>
 
           <!-- Last Name -->
           <div class="form-group">
             <label for="last_name">
-              Last Name / Surname <span style="color:#d83b01;">*</span>
-              <span class="label-desc">(As it appears on your bank account)</span>
+              Last Name / Surname <span style="color: var(--danger);">*</span>
+              <span class="label-desc">(Bank Account Surname)</span>
             </label>
-            <input type="text" id="last_name" name="last_name" placeholder="e.g., Adepoju" required autocomplete="family-name">
+            <input type="text" id="last_name" name="last_name" placeholder="e.g. Adepoju" required autocomplete="family-name">
           </div>
 
           <!-- WhatsApp Number -->
           <div class="form-group full-width">
             <label for="whatsapp_number">
-              Functional WhatsApp Number <span style="color:#d83b01;">*</span>
-              <span class="label-desc">(Your personalized tribute edit link will be sent here upon transfer)</span>
+              WhatsApp Phone Number <span style="color: var(--danger);">*</span>
+              <span class="label-desc">(Your tribute customization link will be sent here upon transfer)</span>
             </label>
-            <input type="tel" id="whatsapp_number" name="whatsapp_number" placeholder="e.g., 08012345678 or +234..." required autocomplete="tel">
+            <input type="tel" id="whatsapp_number" name="whatsapp_number" placeholder="e.g. 08012345678 or +234..." required autocomplete="tel">
           </div>
 
         </div>
 
-        <div style="margin-top: 16px;">
+        <div style="margin-top: 20px;">
           <button type="submit" class="btn btn-primary" id="submitBtn">
-            <span>Proceed to Bank Transfer Details</span>
-            <span>➔</span>
+            <span>Proceed to Transfer Instructions</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
           </button>
         </div>
       </form>
@@ -96,7 +98,10 @@
 
     <!-- Navigation link to live dashboard -->
     <div class="nav-links">
-      <a href="/dashboard">📊 View Live Public Dashboard & Tributes ➔</a>
+      <a href="/dashboard" style="display: inline-flex; align-items: center; gap: 6px;">
+        <span>View Live Public Memorial & Tribute Board</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+      </a>
     </div>
   </div>
 
@@ -104,49 +109,51 @@
   <div class="modal-overlay" id="transferModal">
     <div class="modal-card">
       <div style="text-align: center; margin-bottom: 20px;">
-        <div style="font-size: 38px; margin-bottom: 8px;">🏦</div>
-        <h2 style="font-size: 22px; font-weight: 700;">Complete Your Bank Transfer</h2>
-        <p style="font-size: 14px; color: var(--text-secondary); margin-top: 4px;">
-          Your details have been registered. Please transfer your donation to the PalmPay account below.
+        <div style="width: 48px; height: 48px; margin: 0 auto 12px; border-radius: var(--radius-sm); background: var(--bg-subtle); display: flex; align-items: center; justify-content: center; border: 1px solid var(--border);">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary-accent);"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+        </div>
+        <h2 style="font-size: 20px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-main);">Bank Transfer Instructions</h2>
+        <p style="font-size: 13.5px; color: var(--text-muted); margin-top: 4px;">
+          Your details are registered. Please initiate your transfer from your mobile banking app to the designated account below:
         </p>
       </div>
 
       <div class="bank-detail-box">
         <div class="bank-row">
-          <span class="bank-label">Bank Name:</span>
+          <span class="bank-label">Destination Bank</span>
           <span class="bank-val" id="modalBankName">PalmPay</span>
         </div>
         <div class="bank-row">
-          <span class="bank-label">Account Number:</span>
+          <span class="bank-label">Account Number</span>
           <span class="bank-val">
-            <span id="modalAccountNum">8012345678</span>
+            <span id="modalAccountNum" style="font-family: var(--font-mono); letter-spacing: 0.05em;">8012345678</span>
             <button class="copy-btn" type="button" onclick="copyToClipboard('modalAccountNum')">Copy</button>
           </span>
         </div>
         <div class="bank-row">
-          <span class="bank-label">Account Name:</span>
+          <span class="bank-label">Account Name</span>
           <span class="bank-val" id="modalAccountName">Donation Account</span>
         </div>
-        <div class="bank-row" style="background: #e8f4fd; padding: 10px 12px; border-radius: 6px; margin-top: 10px;">
-          <span class="bank-label" style="font-weight: 600; color: #004578;">Narration / Ref Code:</span>
-          <span class="bank-val" style="color: #0078d4;">
-            <span id="modalRefCode">DON-XXXX</span>
+        <div class="bank-row" style="background: #ffffff; padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); margin-top: 10px;">
+          <span class="bank-label" style="font-weight: 600; color: var(--primary);">Reference / Narration</span>
+          <span class="bank-val" style="color: var(--primary-accent);">
+            <span id="modalRefCode" style="font-family: var(--font-mono); font-weight: 700;">DON-XXXX</span>
             <button class="copy-btn" type="button" onclick="copyToClipboard('modalRefCode')">Copy</button>
           </span>
         </div>
       </div>
 
       <div class="alert-callout">
-        💬 <strong>What happens next:</strong><br>
-        Send any amount from your bank app. As soon as money hits the account, PalmPay alerts our automated system, and we will immediately send a WhatsApp message to your number with your personal link to add your nickname, remark, and heartfelt final words!
+        <strong>Automated Real-Time Confirmation:</strong><br>
+        Send any amount from your banking app. Once received, our system auto-reconciles your donation and dispatches your personal WhatsApp link to dedicate your nickname, remark, and heartfelt final words.
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 20px;">
         <button class="btn btn-primary" type="button" onclick="closeModalAndRedirect()">
-          I Have Made The Transfer
+          I Have Completed The Transfer
         </button>
         <button class="btn btn-secondary" type="button" onclick="closeModal()">
-          Close
+          Close Window
         </button>
       </div>
     </div>

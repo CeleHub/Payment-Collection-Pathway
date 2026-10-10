@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>WhatsApp Bridge & Diagnostics</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+  <title>WhatsApp Gateway & Live Diagnostics</title>
   <link rel="stylesheet" href="/css/style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,182 +14,231 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 24px;
-      background: #ffffff;
-      border-radius: 12px;
-      box-shadow: 0 4px 16px rgba(0,0,0,0.06);
+      padding: 28px 20px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
       margin: 20px 0;
     }
     #qrcode {
       padding: 16px;
-      background: white;
-      border: 2px solid #e0e0e0;
-      border-radius: 8px;
-      display: inline-block;
+      background: #ffffff;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: var(--shadow-sm);
+    }
+    #qrcode img, #qrcode canvas {
+      display: block;
+      max-width: 100%;
+      height: auto;
     }
     .status-badge {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 8px 16px;
-      border-radius: 20px;
+      padding: 6px 16px;
+      border-radius: var(--radius-full);
       font-weight: 600;
-      font-size: 14px;
+      font-size: 13px;
       margin-bottom: 12px;
+      letter-spacing: 0.01em;
     }
     .status-connected {
-      background: #dff6dd;
-      color: #107c41;
-      border: 1px solid #107c41;
+      background: var(--success-bg);
+      color: var(--success);
+      border: 1px solid var(--success-border);
     }
     .status-waiting {
-      background: #fff4ce;
-      color: #8a6d00;
-      border: 1px solid #c29d00;
+      background: var(--warning-bg);
+      color: var(--warning);
+      border: 1px solid var(--warning-border);
     }
     .status-disconnected {
-      background: #fde7e9;
-      color: #a80000;
-      border: 1px solid #a80000;
+      background: var(--danger-bg);
+      color: var(--danger);
+      border: 1px solid var(--danger-border);
     }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .status-connected .status-dot { background: var(--success); }
+    .status-waiting .status-dot { background: var(--warning); }
+    .status-disconnected .status-dot { background: var(--danger); }
+
+    .instructions-list {
+      text-align: left;
+      font-size: 13.5px;
+      color: var(--text-body);
+      line-height: 1.6;
+      max-width: 460px;
+      margin: 0 auto 18px;
+      padding-left: 20px;
+    }
+    .instructions-list li {
+      margin-bottom: 6px;
+    }
+
     .log-box {
-      background: #1e1e1e;
-      color: #d4d4d4;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 13px;
+      background: #090d16;
+      color: #cbd5e1;
+      font-family: var(--font-mono);
+      font-size: 12px;
       line-height: 1.6;
       padding: 16px;
-      border-radius: 8px;
-      max-height: 320px;
+      border-radius: var(--radius-md);
+      max-height: 380px;
       overflow-y: auto;
       text-align: left;
+      border: 1px solid #1e293b;
+      -webkit-overflow-scrolling: touch;
     }
     .log-entry {
-      border-bottom: 1px solid #2d2d2d;
-      padding: 4px 0;
+      border-bottom: 1px solid #172033;
+      padding: 5px 0;
       word-break: break-word;
     }
     .log-time {
-      color: #858585;
+      color: #64748b;
       margin-right: 8px;
     }
-    .log-info { color: #4ec9b0; }
-    .log-warn { color: #dcdcaa; }
-    .log-error { color: #f48771; }
+    .log-info { color: #38bdf8; }
+    .log-warn { color: #facc15; }
+    .log-error { color: #f87171; }
+
     .test-form {
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 16px;
       text-align: left;
+    }
+    .test-form input,
+    .test-form textarea {
+      font-size: 16px !important; /* Prevents iOS auto-zoom */
     }
   </style>
 </head>
 <body>
 
-  <div class="dashboard-container" style="max-width: 860px;">
+  <div class="dashboard-container" style="max-width: 880px;">
     <!-- Header -->
     <header class="app-header">
       <div class="badge-tag">
         <span class="pulse-dot"></span>
-        <span>Automated Notification Bridge</span>
+        <span>Automated Notification Gateway</span>
       </div>
-      <h1 class="app-title">WhatsApp Bridge & Live Diagnostics</h1>
+      <h1 class="app-title">WhatsApp Gateway & Diagnostics</h1>
       <p class="app-subtitle">
-        Zero-fee automated WhatsApp messaging via Baileys QR Bridge. Session keys are persisted in Neon PostgreSQL and survive all Render restarts.
+        Direct automated WhatsApp messaging via Baileys multi-device protocol. Credentials are encrypted and persisted in Neon PostgreSQL.
       </p>
     </header>
 
     <!-- Status Card -->
     <div class="card" style="text-align: center; margin-bottom: 24px;">
       <div id="statusBadge" class="status-badge status-waiting">
-        <span>🔄 Checking WhatsApp Bridge Status...</span>
+        <span class="status-dot"></span>
+        <span>Checking Gateway Status...</span>
       </div>
-      <p id="statusDescription" style="color: var(--text-secondary); font-size: 14px; margin-bottom: 16px;">
-        Checking connection to WhatsApp...
+      <p id="statusDescription" style="color: var(--text-muted); font-size: 13.5px; margin-bottom: 16px;">
+        Checking connection status with WhatsApp network...
       </p>
 
       <!-- QR Code Area (Shown when waiting for scan) -->
       <div id="qrSection" class="qr-container" style="display: none;">
-        <h3 style="margin-bottom: 8px;">Scan to Link WhatsApp</h3>
-        <p style="color: var(--text-secondary); font-size: 13px; max-width: 440px; margin-bottom: 16px;">
-          1. Open WhatsApp on your phone.<br>
-          2. Tap <strong>Settings</strong> (or 3 dots) ➔ <strong>Linked Devices</strong> ➔ <strong>Link a Device</strong>.<br>
-          3. Point your camera at this QR code.
-        </p>
+        <h3 style="font-size: 16px; font-weight: 700; color: var(--text-main); margin-bottom: 10px;">Link WhatsApp Account</h3>
+        <ol class="instructions-list">
+          <li>Open WhatsApp on your mobile device.</li>
+          <li>Navigate to <strong>Settings</strong> (or menu) &rarr; <strong>Linked Devices</strong>.</li>
+          <li>Select <strong>Link a Device</strong> and point your camera at the QR code below.</li>
+        </ol>
         <div id="qrcode"></div>
-        <p style="font-size: 12px; color: var(--text-secondary); margin-top: 12px;">
-          ⏱️ QR code updates automatically every 20 seconds.
+        <p style="font-size: 12px; color: var(--text-muted); margin-top: 14px;">
+          QR code refreshes automatically every 20 seconds.
         </p>
       </div>
 
       <!-- Connected State Banner -->
-      <div id="connectedSection" style="display: none; padding: 20px; background: #f0fdf4; border-radius: 8px; border: 1px solid #bbf7d0; margin-top: 12px;">
-        <h3 style="color: #166534; margin-bottom: 6px;">🎉 WhatsApp Bridge is Ready!</h3>
-        <p style="color: #15803d; font-size: 14px;">
-          Your WhatsApp account is securely connected. Automated payment receipts and magic tribute links will be dispatched automatically upon bank transfer arrival.
-        </p>
+      <div id="connectedSection" style="display: none; padding: 20px; background: var(--success-bg); border-radius: var(--radius-md); border: 1px solid var(--success-border); margin-top: 12px; text-align: left;">
+        <div style="display: flex; align-items: flex-start; gap: 12px;">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" style="flex-shrink: 0; margin-top: 2px;">
+            <path d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.707l-4.5 4.5a1 1 0 01-1.414 0l-2-2a1 1 0 011.414-1.414L8.5 10.586l3.793-3.793a1 1 0 011.414 1.414z" fill="var(--success)"/>
+          </svg>
+          <div>
+            <h3 style="color: var(--success); font-size: 15px; font-weight: 700; margin-bottom: 4px;">WhatsApp Gateway Active</h3>
+            <p style="color: var(--text-body); font-size: 13.5px; line-height: 1.5; margin: 0;">
+              Your WhatsApp account is connected. Automated receipts and magic tribute editing links are dispatched immediately upon payment confirmation.
+            </p>
+          </div>
+        </div>
       </div>
     </div>
 
     <!-- Live Test Message Tool -->
     <div class="card" style="margin-bottom: 24px;">
-      <h2 style="font-size: 18px; margin-bottom: 16px;">🧪 Test WhatsApp Message Delivery</h2>
+      <div style="margin-bottom: 16px;">
+        <h2 style="font-size: 17px; font-weight: 700; color: var(--text-main); margin-bottom: 4px;">Message Dispatch Test</h2>
+        <p style="font-size: 13px; color: var(--text-muted);">Verify message delivery to any WhatsApp-enabled mobile number.</p>
+      </div>
       <form id="testForm" class="test-form">
         <div class="form-group">
-          <label for="testPhone" style="font-weight: 600; font-size: 14px;">Recipient WhatsApp Number</label>
-          <input type="tel" id="testPhone" class="form-control" placeholder="e.g. 07030755082 or 2347030755082" required style="width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 15px;">
+          <label for="testPhone" class="form-label">Recipient Phone Number</label>
+          <input type="tel" id="testPhone" class="form-input" placeholder="e.g. 07030755082 or +2347030755082" required>
+          <div class="form-hint">Supports Nigerian local format (080...) or international format (+234...).</div>
         </div>
         <div class="form-group">
-          <label for="testMessage" style="font-weight: 600; font-size: 14px;">Message Text</label>
-          <textarea id="testMessage" class="form-control" rows="3" style="width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px;">👋 Hello! This is a test confirmation message from your Payment Collection & Tribute Pathway system.</textarea>
+          <label for="testMessage" class="form-label">Message Payload</label>
+          <textarea id="testMessage" class="form-textarea" rows="3">Hello! This is a test confirmation message from the Payment Collection & Tribute Pathway gateway.</textarea>
         </div>
-        <button type="submit" id="sendTestBtn" class="btn btn-primary" style="align-self: flex-start; padding: 10px 24px; background: var(--primary); color: white; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;">
-          Send Test WhatsApp Message
-        </button>
+        <div>
+          <button type="submit" id="sendTestBtn" class="btn btn-primary" style="min-width: 180px;">
+            Send Test Message
+          </button>
+        </div>
       </form>
-      <div id="testResult" style="margin-top: 16px; font-size: 14px; display: none;"></div>
+      <div id="testResult" style="margin-top: 16px; font-size: 13.5px; display: none;"></div>
     </div>
 
     <!-- Live Baileys Logs -->
     <div class="card" style="margin-bottom: 24px;">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; flex-wrap: wrap; gap: 12px;">
         <div>
-          <h2 style="font-size: 18px; margin-bottom: 2px;">📜 Complete Baileys Event Logs</h2>
-          <span id="logCountBadge" style="font-size: 12px; color: var(--text-secondary);">
-            💾 Persisted in Cloud Neon DB (Survives all Render redeployments)
+          <h2 style="font-size: 17px; font-weight: 700; color: var(--text-main); margin-bottom: 4px;">Gateway Activity Logs</h2>
+          <span id="logCountBadge" style="font-size: 12px; color: var(--text-muted); font-family: var(--font-mono);">
+            Audit logs stored in PostgreSQL database
           </span>
         </div>
-        <div style="display: flex; gap: 8px; align-items: center;">
-          <input type="text" id="logSearchInput" placeholder="Filter logs..." style="padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; font-size: 12px; width: 140px;">
-          <button id="exportLogsBtn" style="background: none; border: 1px solid var(--border); padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 12px;">
-            📥 Export .txt
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+          <input type="text" id="logSearchInput" placeholder="Filter logs..." class="form-input" style="padding: 6px 10px; font-size: 13px; width: 150px; min-height: 36px;">
+          <button id="exportLogsBtn" class="btn btn-secondary" style="padding: 6px 12px; font-size: 12.5px; min-height: 36px;">
+            Export (.txt)
           </button>
-          <button id="refreshLogsBtn" style="background: none; border: 1px solid var(--border); padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 12px;">
-            🔄 Refresh
+          <button id="refreshLogsBtn" class="btn btn-secondary" style="padding: 6px 12px; font-size: 12.5px; min-height: 36px;">
+            Refresh
           </button>
         </div>
       </div>
       <div id="logConsole" class="log-box">
-        <div class="log-entry"><span class="log-time">--:--:--</span> Initializing persistent logs from Neon DB...</div>
+        <div class="log-entry"><span class="log-time">--:--:--</span> Initializing logs from server...</div>
       </div>
-      <div style="margin-top: 8px; text-align: right;">
-        <button id="loadMoreLogsBtn" style="background: none; border: none; color: var(--primary); font-size: 12px; cursor: pointer; text-decoration: underline;">
-          Load More History (Older Logs)
+      <div style="margin-top: 10px; text-align: right;">
+        <button id="loadMoreLogsBtn" style="background: none; border: none; color: var(--primary-accent); font-size: 12.5px; font-weight: 600; cursor: pointer;">
+          Load Earlier History &rarr;
         </button>
       </div>
     </div>
 
     <!-- Navigation Footer -->
-    <div style="display: flex; gap: 16px; justify-content: center; flex-wrap: wrap;">
-      <a href="/dashboard" class="btn" style="text-decoration: none; padding: 10px 20px; background: #e0e0e0; color: #333; border-radius: 6px; font-weight: 600;">
-        📊 Public Tribute Dashboard
-      </a>
-      <a href="/donate" class="btn" style="text-decoration: none; padding: 10px 20px; background: #e0e0e0; color: #333; border-radius: 6px; font-weight: 600;">
-        📝 Donor Pledge Form
-      </a>
-      <a href="/admin" class="btn" style="text-decoration: none; padding: 10px 20px; background: #0078d4; color: #fff; border-radius: 6px; font-weight: 600;">
-        🔐 Admin Portal
-      </a>
+    <div class="nav-links">
+      <a href="/dashboard">Public Tribute Board</a>
+      <span>&bull;</span>
+      <a href="/donate">Donor Pledge Form</a>
+      <span>&bull;</span>
+      <a href="/admin">Administrative Portal</a>
     </div>
   </div>
 
@@ -212,14 +261,14 @@
 
         if (data.connected) {
           badge.className = 'status-badge status-connected';
-          badge.innerHTML = '🟢 WhatsApp Connected';
-          desc.innerHTML = `Linked Account: <strong>+${(data.userJid || '').split(':')[0].replace(/[^0-9]/g, '')}</strong> (Survives Render redeployments)`;
+          badge.innerHTML = '<span class="status-dot"></span> WhatsApp Connected';
+          desc.innerHTML = `Linked Account: <strong>+${(data.userJid || '').split(':')[0].replace(/[^0-9]/g, '')}</strong> (Session persisted in database)`;
           qrSec.style.display = 'none';
           connSec.style.display = 'block';
         } else if (data.qr) {
           badge.className = 'status-badge status-waiting';
-          badge.innerHTML = '🟡 Waiting for QR Code Scan';
-          desc.innerHTML = 'Please scan the QR code below using your WhatsApp app to link.';
+          badge.innerHTML = '<span class="status-dot"></span> Awaiting QR Code Scan';
+          desc.innerHTML = 'Scan the QR code below using your mobile device to establish connection.';
           connSec.style.display = 'none';
           qrSec.style.display = 'flex';
 
@@ -228,17 +277,17 @@
             qrContainer.innerHTML = '';
             qrGenerator = new QRCode(qrContainer, {
               text: data.qr,
-              width: 240,
-              height: 240,
-              colorDark: '#000000',
+              width: 220,
+              height: 220,
+              colorDark: '#0f172a',
               colorLight: '#ffffff',
               correctLevel: QRCode.CorrectLevel.M
             });
           }
         } else {
           badge.className = 'status-badge status-waiting';
-          badge.innerHTML = '🟡 Connecting / Initializing...';
-          desc.innerHTML = data.isConnecting ? 'Establishing connection to WhatsApp...' : 'Initializing bridge. A QR code will appear here shortly...';
+          badge.innerHTML = '<span class="status-dot"></span> Initializing Gateway...';
+          desc.innerHTML = data.isConnecting ? 'Establishing connection with WhatsApp network...' : 'Initializing bridge. A QR code will appear here momentarily.';
           qrSec.style.display = 'none';
           connSec.style.display = 'none';
         }
@@ -256,16 +305,16 @@
 
         if (data.success && Array.isArray(data.logs)) {
           allLoadedLogs = data.logs;
-          document.getElementById('logCountBadge').innerText = `💾 Total Logs: ${data.total} recorded in Neon DB | Showing latest ${data.logs.length}`;
+          document.getElementById('logCountBadge').innerText = `Total Logs: ${data.total} recorded in database | Showing latest ${data.logs.length}`;
 
           const consoleEl = document.getElementById('logConsole');
           if (data.logs.length === 0) {
-            consoleEl.innerHTML = '<div class="log-entry" style="color: #858585;">No logs found.</div>';
+            consoleEl.innerHTML = '<div class="log-entry" style="color: #64748b;">No logs found matching criteria.</div>';
           } else {
             consoleEl.innerHTML = data.logs.map(log => {
               const cls = log.level === 'error' ? 'log-error' : log.level === 'warn' ? 'log-warn' : 'log-info';
               const time = log.created_at ? new Date(log.created_at).toLocaleTimeString('en-GB') : (log.timestamp || '--:--:--');
-              return `<div class="log-entry"><span class="log-time">${time}</span><span class="${cls}">${escapeHtml(log.message)}</span></div>`;
+              return `<div class="log-entry"><span class="log-time">[${time}]</span><span class="${cls}">${escapeHtml(log.message)}</span></div>`;
             }).join('');
           }
         }
@@ -288,7 +337,7 @@
       const resBox = document.getElementById('testResult');
 
       btn.disabled = true;
-      btn.innerText = 'Sending...';
+      btn.innerText = 'Sending Message...';
       resBox.style.display = 'none';
 
       try {
@@ -301,16 +350,19 @@
 
         resBox.style.display = 'block';
         if (result.success) {
-          resBox.innerHTML = `<span style="color: #107c41; font-weight: 600;">✅ Message sent successfully! (ID: ${result.messageId})</span>`;
+          resBox.className = 'toast-success';
+          resBox.innerHTML = `Message sent successfully (ID: ${escapeHtml(result.messageId)})`;
         } else {
-          resBox.innerHTML = `<span style="color: #a80000; font-weight: 600;">❌ Delivery failed: ${result.error || result.reason || 'Unknown error'}</span>`;
+          resBox.className = 'warning-banner';
+          resBox.innerHTML = `Delivery failed: ${escapeHtml(result.error || result.reason || 'Unknown error')}`;
         }
       } catch (err) {
         resBox.style.display = 'block';
-        resBox.innerHTML = `<span style="color: #a80000; font-weight: 600;">❌ Network error: ${err.message}</span>`;
+        resBox.className = 'warning-banner';
+        resBox.innerHTML = `Network error: ${escapeHtml(err.message)}`;
       } finally {
         btn.disabled = false;
-        btn.innerText = 'Send Test WhatsApp Message';
+        btn.innerText = 'Send Test Message';
         pollStatus();
         fetchLogs();
       }
@@ -334,7 +386,7 @@
       const blob = new Blob([text], { type: 'text/plain' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `whatsapp-logs-${new Date().toISOString().slice(0, 10)}.txt`;
+      a.download = `whatsapp_gateway_logs_${new Date().toISOString().slice(0, 10)}.txt`;
       a.click();
     });
 
@@ -346,4 +398,3 @@
   </script>
 </body>
 </html>
-

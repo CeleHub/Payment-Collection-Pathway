@@ -120,7 +120,7 @@ if (form) {
       }
 
       saveBtn.disabled = false;
-      saveBtn.innerHTML = `<span>✅ Changes Saved</span>`;
+      saveBtn.innerHTML = `<span>Changes Saved</span>`;
       setTimeout(() => {
         saveBtn.innerHTML = originalText;
       }, 3000);

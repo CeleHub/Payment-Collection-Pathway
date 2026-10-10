@@ -129,34 +129,34 @@ function renderSystemPills() {
   // Database
   const pillDb = document.getElementById('pillDb');
   pillDb.className = 'pill pill-green';
-  pillDb.textContent = `🐘 ${sys.database || 'Neon PostgreSQL'}: Connected`;
+  pillDb.textContent = `Database: ${sys.database || 'Neon PostgreSQL'} (Connected)`;
 
   // WhatsApp
   const pillWa = document.getElementById('pillWa');
   if (wa.state === 'connected') {
     pillWa.className = 'pill pill-green';
-    pillWa.textContent = `📱 WhatsApp: Connected (${wa.userNumber || 'Online'})`;
+    pillWa.textContent = `WhatsApp: Connected (${wa.userNumber || 'Online'})`;
   } else if (wa.state === 'qr_ready') {
     pillWa.className = 'pill pill-amber';
-    pillWa.textContent = `📱 WhatsApp: Scan QR Needed`;
+    pillWa.textContent = `WhatsApp: Scan QR Needed`;
   } else {
     pillWa.className = 'pill pill-red';
-    pillWa.textContent = `📱 WhatsApp: Disconnected`;
+    pillWa.textContent = `WhatsApp: Disconnected`;
   }
 
   // PalmPay IMAP
   const pillImap = document.getElementById('pillImap');
   if (imap.enabled) {
     pillImap.className = 'pill pill-green';
-    pillImap.textContent = `📬 PalmPay IMAP: Active (Every ${imap.pollInterval}s)`;
+    pillImap.textContent = `PalmPay IMAP: Active (${imap.pollInterval}s)`;
   } else {
     pillImap.className = 'pill pill-amber';
-    pillImap.textContent = `📬 PalmPay IMAP: Inactive (Set IMAP_ENABLED=true)`;
+    pillImap.textContent = `PalmPay IMAP: Inactive`;
   }
 
   // Grace Period
   const pillGrace = document.getElementById('pillGrace');
-  pillGrace.textContent = `⏳ Unpaid Grace: ${sys.pledgeGracePeriodMinutes || 30} Mins`;
+  pillGrace.textContent = `Unpaid Grace: ${sys.pledgeGracePeriodMinutes || 30} mins`;
 }
 
 // 2. Stats
@@ -194,7 +194,7 @@ function renderPendingTable() {
   });
 
   if (pending.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 32px; color: var(--text-secondary);">No pending pledges awaiting payment. All clear! 🎉</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 32px; color: var(--text-secondary);">No pending pledges awaiting payment.</td></tr>`;
     return;
   }
 
@@ -205,8 +205,8 @@ function renderPendingTable() {
     const isOverGrace = elapsedMinutes >= (currentData.system?.pledgeGracePeriodMinutes || 30);
 
     const graceBadge = isOverGrace
-      ? `<span class="pill pill-red" style="padding: 2px 8px; font-size: 11px;">⚠️ Grace Expired (${elapsedMinutes}m ago)</span>`
-      : `<span class="pill pill-blue" style="padding: 2px 8px; font-size: 11px;">⏳ Within Grace (${elapsedMinutes}m / 30m)</span>`;
+      ? `<span class="pill pill-red" style="padding: 2px 8px; font-size: 11px;">Grace Expired (${elapsedMinutes}m ago)</span>`
+      : `<span class="pill pill-blue" style="padding: 2px 8px; font-size: 11px;">Within Grace (${elapsedMinutes}m / 30m)</span>`;
 
     return `
       <tr>
@@ -216,8 +216,8 @@ function renderPendingTable() {
           <div style="font-size: 11px; color: var(--text-secondary);">Preferred: ${escapeHtml(item.nickname || '')}</div>
         </td>
         <td>
-          <a href="https://wa.me/${cleanPhoneForWa(item.whatsapp_number)}" target="_blank" style="text-decoration: none; color: #107c41; font-weight: 500;">
-            💬 ${escapeHtml(item.whatsapp_number || 'None')}
+          <a href="https://wa.me/${cleanPhoneForWa(item.whatsapp_number)}" target="_blank" style="text-decoration: none; color: var(--success); font-weight: 500;">
+            ${escapeHtml(item.whatsapp_number || 'None')}
           </a>
         </td>
         <td style="font-size: 13px; color: var(--text-secondary);">${formatDate(item.created_at)}</td>
@@ -225,10 +225,10 @@ function renderPendingTable() {
         <td style="text-align: right;">
           <div class="action-group" style="justify-content: flex-end;">
             <button class="btn-xs btn-verify" onclick="openVerifyModal('${item.reference_code}', '${escapeHtml(item.sender_bank_name || '')}', ${item.amount || 0})">
-              ⚡ Force Verify
+              Force Verify
             </button>
             <button class="btn-xs btn-danger-xs" onclick="deleteRecord('${item.reference_code}')">
-              🗑️ Cancel
+              Cancel
             </button>
           </div>
         </td>
@@ -244,7 +244,7 @@ function renderUnlinkedTable() {
   const sym = currentData.currencySymbol || '₦';
 
   if (unlinked.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 32px; color: var(--text-secondary);">No unlinked transfers. Every incoming payment has been successfully matched! ✨</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 32px; color: var(--text-secondary);">No unlinked transfers. All incoming payments have been reconciled.</td></tr>`;
     return;
   }
 
@@ -254,9 +254,9 @@ function renderUnlinkedTable() {
         <td style="font-weight: 700; color: var(--primary);">${escapeHtml(item.reference_code)}</td>
         <td>
           <div style="font-weight: 600;">${escapeHtml(item.sender_bank_name || 'Anonymous')}</div>
-          <div style="font-size: 11px; color: #888;">Direct Transfer</div>
+          <div style="font-size: 11px; color: var(--text-muted);">Direct Transfer</div>
         </td>
-        <td style="font-weight: 700; color: #107c41;">${sym}${formatNumber(item.amount || 0)}</td>
+        <td style="font-weight: 700; color: var(--success);">${sym}${formatNumber(item.amount || 0)}</td>
         <td style="font-size: 12px; color: var(--text-secondary); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
           ${escapeHtml(item.raw_bank_alert || item.remark || 'Direct Bank Alert')}
         </td>
@@ -264,13 +264,13 @@ function renderUnlinkedTable() {
         <td style="text-align: right;">
           <div class="action-group" style="justify-content: flex-end;">
             <button class="btn-xs btn-link" onclick="openLinkModal('${item.reference_code}', '${escapeHtml(item.sender_bank_name || '')}', ${item.amount || 0})">
-              🔗 Link to Donor
+              Link to Donor
             </button>
             <button class="btn-xs btn-verify" onclick="openPhoneModal('${item.reference_code}', '${escapeHtml(item.sender_bank_name || '')}')">
-              📱 Add Phone
+              Add Phone
             </button>
             <button class="btn-xs btn-danger-xs" onclick="deleteRecord('${item.reference_code}')">
-              🗑️ Delete
+              Delete
             </button>
           </div>
         </td>
@@ -299,15 +299,15 @@ function renderVerifiedTable() {
   tbody.innerHTML = verified.map(item => {
     const hasTribute = !!(item.remark || item.final_words);
     const tributeBadge = hasTribute
-      ? `<span style="font-size: 11px; color: #107c41; font-weight: 600;">✍️ Submitted</span>`
-      : `<span style="font-size: 11px; color: var(--text-secondary);">⏳ Not yet</span>`;
+      ? `<span style="font-size: 11px; color: var(--success); font-weight: 600;">Submitted</span>`
+      : `<span style="font-size: 11px; color: var(--text-secondary);">Pending</span>`;
 
     return `
       <tr>
         <td style="font-weight: 700; color: var(--primary);">${escapeHtml(item.reference_code)}</td>
         <td style="font-weight: 600;">${escapeHtml(item.sender_bank_name || 'Anonymous')}</td>
         <td>${escapeHtml(item.nickname || item.first_name || '-')}</td>
-        <td style="font-weight: 700; color: #107c41;">${sym}${formatNumber(item.amount || 0)}</td>
+        <td style="font-weight: 700; color: var(--success);">${sym}${formatNumber(item.amount || 0)}</td>
         <td style="font-size: 13px;">${escapeHtml(item.whatsapp_number || 'None')}</td>
         <td>${tributeBadge}</td>
         <td style="font-size: 13px; color: var(--text-secondary);">${formatDate(item.verified_at || item.created_at)}</td>
@@ -315,14 +315,14 @@ function renderVerifiedTable() {
           <div class="action-group" style="justify-content: flex-end;">
             ${item.whatsapp_number ? `
               <button class="btn-xs btn-link" onclick="resendWhatsApp('${item.reference_code}')">
-                📲 Resend Link
+                Resend Link
               </button>
             ` : ''}
             <a href="/tribute/${item.reference_code}" target="_blank" class="btn-xs btn-verify" style="text-decoration: none;">
-              👁️ Tribute
+              View Tribute
             </a>
             <button class="btn-xs btn-danger-xs" onclick="deleteRecord('${item.reference_code}')">
-              🗑️
+              Delete
             </button>
           </div>
         </td>
@@ -408,17 +408,17 @@ document.getElementById('verifyForm').addEventListener('submit', async (e) => {
     const result = await res.json();
 
     if (result.success) {
-      alert(`✅ ${result.message}`);
+      alert(result.message);
       closeModal('verifyModal');
       await fetchAdminOverview();
     } else {
-      alert(`❌ Error: ${result.error}`);
+      alert(`Error: ${result.error}`);
     }
   } catch (err) {
-    alert(`❌ Request failed: ${err.message}`);
+    alert(`Request failed: ${err.message}`);
   } finally {
     btn.disabled = false;
-    btn.textContent = '✅ Confirm & Send WhatsApp';
+    btn.textContent = 'Confirm & Send WhatsApp';
   }
 });
 
@@ -472,17 +472,17 @@ document.getElementById('linkForm').addEventListener('submit', async (e) => {
     const result = await res.json();
 
     if (result.success) {
-      alert(`✅ ${result.message}`);
+      alert(result.message);
       closeModal('linkModal');
       await fetchAdminOverview();
     } else {
-      alert(`❌ Error: ${result.error}`);
+      alert(`Error: ${result.error}`);
     }
   } catch (err) {
-    alert(`❌ Request failed: ${err.message}`);
+    alert(`Request failed: ${err.message}`);
   } finally {
     btn.disabled = false;
-    btn.textContent = '🔗 Link & Send WhatsApp';
+    btn.textContent = 'Link & Send WhatsApp';
   }
 });
 
@@ -523,17 +523,17 @@ document.getElementById('phoneForm').addEventListener('submit', async (e) => {
     const result = await res.json();
 
     if (result.success) {
-      alert(`✅ ${result.message}`);
+      alert(result.message);
       closeModal('phoneModal');
       await fetchAdminOverview();
     } else {
-      alert(`❌ Error: ${result.error}`);
+      alert(`Error: ${result.error}`);
     }
   } catch (err) {
-    alert(`❌ Request failed: ${err.message}`);
+    alert(`Request failed: ${err.message}`);
   } finally {
     btn.disabled = false;
-    btn.textContent = '💾 Save & Send WhatsApp';
+    btn.textContent = 'Save & Send WhatsApp';
   }
 });
 
@@ -550,12 +550,12 @@ async function resendWhatsApp(ref) {
     const result = await res.json();
 
     if (result.success) {
-      alert(`✅ ${result.message}`);
+      alert(result.message);
     } else {
-      alert(`❌ Error: ${result.error}`);
+      alert(`Error: ${result.error}`);
     }
   } catch (err) {
-    alert(`❌ Request failed: ${err.message}`);
+    alert(`Request failed: ${err.message}`);
   }
 }
 
@@ -572,13 +572,13 @@ async function deleteRecord(ref) {
     const result = await res.json();
 
     if (result.success) {
-      alert(`🗑️ ${result.message}`);
+      alert(result.message);
       await fetchAdminOverview();
     } else {
-      alert(`❌ Error: ${result.error}`);
+      alert(`Error: ${result.error}`);
     }
   } catch (err) {
-    alert(`❌ Request failed: ${err.message}`);
+    alert(`Request failed: ${err.message}`);
   }
 }
 

@@ -61,10 +61,12 @@ function renderTable(donations) {
   if (donations.length === 0) {
     tbody.innerHTML = `
       <tr>
-        <td colspan="7" style="text-align: center; padding: 48px; color: var(--text-secondary);">
-          <div style="font-size: 32px; margin-bottom: 8px;">🕊️</div>
-          <strong>No verified donations yet.</strong><br>
-          Be the first to pledge a tribute!
+        <td colspan="7" style="text-align: center; padding: 56px 20px; color: var(--text-muted);">
+          <div style="width: 48px; height: 48px; margin: 0 auto 12px; border-radius: var(--radius-sm); background: var(--bg-subtle); display: flex; align-items: center; justify-content: center; border: 1px solid var(--border);">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--text-muted);"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          </div>
+          <strong style="display: block; font-size: 15px; color: var(--text-main); margin-bottom: 4px;">No Verified Donations Recorded Yet</strong>
+          <span style="font-size: 13px;">Be the first to make a tribute transfer and dedicate your message.</span>
         </td>
       </tr>
     `;
@@ -72,34 +74,33 @@ function renderTable(donations) {
   }
 
   tbody.innerHTML = donations.map((item, index) => {
-    const formattedAmount = `${currentCurrency}${Number(item.amount).toLocaleString()}`;
+    const formattedAmount = `${currentCurrency}${Number(item.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const dateFormatted = item.verified_at ? new Date(item.verified_at).toLocaleDateString(undefined, {
       month: 'short',
       day: 'numeric',
-      year: 'numeric',
       hour: '2-digit',
       minute: '2-digit'
     }) : 'Verified';
 
-    const remarkText = item.remark ? escapeHtml(item.remark) : '<span style="color:#aaa;">—</span>';
+    const remarkText = item.remark ? `<span style="font-size: 13px; color: var(--text-body);">${escapeHtml(item.remark)}</span>` : '<span style="color: var(--text-light);">—</span>';
     const finalWordsText = item.final_words 
       ? `<div class="tribute-quote">"${escapeHtml(item.final_words)}"</div>` 
-      : '<span style="color:#aaa;">—</span>';
+      : '<span style="color: var(--text-light);">—</span>';
 
     return `
       <tr>
-        <td style="color: var(--text-secondary); font-weight: 600;">${index + 1}</td>
+        <td style="font-family: var(--font-mono); font-size: 12px; color: var(--text-light); font-weight: 600;">#${String(index + 1).padStart(2, '0')}</td>
         <td>
-          <strong>${escapeHtml(item.sender_bank_name)}</strong>
+          <div style="font-weight: 700; color: var(--text-main); font-size: 13.5px;">${escapeHtml(item.sender_bank_name)}</div>
         </td>
         <td>
-          <span style="font-weight: 600; color: #004578;">${escapeHtml(item.nickname)}</span>
+          <span style="font-weight: 600; color: var(--primary-accent); font-size: 13px; background: var(--primary-light); padding: 2px 8px; border-radius: var(--radius-xs); border: 1px solid var(--primary-border);">${escapeHtml(item.nickname)}</span>
         </td>
         <td class="amount-cell">${formattedAmount}</td>
         <td>${remarkText}</td>
         <td>${finalWordsText}</td>
         <td>
-          <span class="badge-status">✓ ${dateFormatted}</span>
+          <span class="pill pill-green" style="padding: 2px 8px; font-size: 11px;">${dateFormatted}</span>
         </td>
       </tr>
     `;
