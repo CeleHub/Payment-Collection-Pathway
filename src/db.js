@@ -405,6 +405,35 @@ if (isPostgres) {
       return res.rows.map(formatRow);
     },
 
+    getAdminOverview: async () => {
+      const statsSql = `
+        SELECT 
+          COUNT(CASE WHEN status = 'verified' THEN 1 END)::int as verified_count,
+          COALESCE(SUM(CASE WHEN status = 'verified' THEN amount END), 0)::float as total_amount,
+          COUNT(CASE WHEN status = 'pending' THEN 1 END)::int as pending_count,
+          COUNT(CASE WHEN status = 'verified' AND (preferred_channel = 'direct' OR whatsapp_number IS NULL OR whatsapp_number = '') THEN 1 END)::int as unlinked_count
+        FROM donations
+      `;
+      const [statsRes, pendingRes, unlinkedRes, verifiedRes] = await Promise.all([
+        pool.query(statsSql),
+        pool.query(`SELECT * FROM donations WHERE status = 'pending' ORDER BY id DESC LIMIT 150`),
+        pool.query(`SELECT * FROM donations WHERE status = 'verified' AND (preferred_channel = 'direct' OR whatsapp_number IS NULL OR whatsapp_number = '') ORDER BY id DESC LIMIT 150`),
+        pool.query(`SELECT * FROM donations WHERE status = 'verified' ORDER BY verified_at DESC, id DESC LIMIT 200`)
+      ]);
+
+      return {
+        stats: {
+          verified_count: parseInt(statsRes.rows[0]?.verified_count || 0, 10),
+          total_amount: parseFloat(statsRes.rows[0]?.total_amount || 0),
+          pending_count: parseInt(statsRes.rows[0]?.pending_count || 0, 10),
+          unlinked_count: parseInt(statsRes.rows[0]?.unlinked_count || 0, 10)
+        },
+        pending: pendingRes.rows.map(formatRow),
+        unlinked: unlinkedRes.rows.map(formatRow),
+        verified: verifiedRes.rows.map(formatRow)
+      };
+    },
+
     isEmailProcessed: async (messageId) => {
       if (!messageId) return false;
       const res = await pool.query('SELECT 1 FROM processed_emails WHERE message_id = $1', [messageId]);
@@ -886,6 +915,42 @@ if (isPostgres) {
         db.all(sql, [limit], (err, rows) => {
           if (err) return reject(err);
           resolve((rows || []).map(formatRow));
+        });
+      });
+    },
+
+    getAdminOverview: () => {
+      return new Promise((resolve, reject) => {
+        const statsSql = `
+          SELECT 
+            COUNT(CASE WHEN status = 'verified' THEN 1 END) as verified_count,
+            COALESCE(SUM(CASE WHEN status = 'verified' THEN amount END), 0) as total_amount,
+            COUNT(CASE WHEN status = 'pending' THEN 1 END) as pending_count,
+            COUNT(CASE WHEN status = 'verified' AND (preferred_channel = 'direct' OR whatsapp_number IS NULL OR whatsapp_number = '') THEN 1 END) as unlinked_count
+          FROM donations
+        `;
+        db.get(statsSql, [], (err, statsRow) => {
+          if (err) return reject(err);
+          db.all(`SELECT * FROM donations WHERE status = 'pending' ORDER BY id DESC LIMIT 150`, [], (pErr, pRows) => {
+            if (pErr) return reject(pErr);
+            db.all(`SELECT * FROM donations WHERE status = 'verified' AND (preferred_channel = 'direct' OR whatsapp_number IS NULL OR whatsapp_number = '') ORDER BY id DESC LIMIT 150`, [], (uErr, uRows) => {
+              if (uErr) return reject(uErr);
+              db.all(`SELECT * FROM donations WHERE status = 'verified' ORDER BY verified_at DESC, id DESC LIMIT 200`, [], (vErr, vRows) => {
+                if (vErr) return reject(vErr);
+                resolve({
+                  stats: {
+                    verified_count: parseInt(statsRow?.verified_count || 0, 10),
+                    total_amount: parseFloat(statsRow?.total_amount || 0),
+                    pending_count: parseInt(statsRow?.pending_count || 0, 10),
+                    unlinked_count: parseInt(statsRow?.unlinked_count || 0, 10)
+                  },
+                  pending: (pRows || []).map(formatRow),
+                  unlinked: (uRows || []).map(formatRow),
+                  verified: (vRows || []).map(formatRow)
+                });
+              });
+            });
+          });
         });
       });
     },

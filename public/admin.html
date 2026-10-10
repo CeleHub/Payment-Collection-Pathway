@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard & Control Center</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <style>
+    /* Admin Custom Styling */
+    .admin-container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 24px 20px 80px;
+    }
+    .admin-topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .admin-title-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .admin-badge {
+      background: #0078d4;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      padding: 4px 10px;
+      border-radius: 12px;
+      text-transform: uppercase;
+    }
+    .system-pills {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #fff;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+    }
+    .pill-green { background: #dff6dd; color: #107c41; border-color: #107c41; }
+    .pill-amber { background: #fff4ce; color: #8a6d00; border-color: #c29d00; }
+    .pill-red { background: #fde7e9; color: #a80000; border-color: #a80000; }
+    .pill-blue { background: #eff6fc; color: #0078d4; border-color: #0078d4; }
+
+    /* Tabs */
+    .tab-nav {
+      display: flex;
+      gap: 8px;
+      border-bottom: 2px solid var(--border);
+      margin-bottom: 24px;
+      overflow-x: auto;
+    }
+    .tab-btn {
+      background: none;
+      border: none;
+      padding: 12px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 3px solid transparent;
+      margin-bottom: -2px;
+      transition: all 0.2s ease;
+      white-space: nowrap;
+    }
+    .tab-btn:hover {
+      color: var(--primary);
+    }
+    .tab-btn.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+      background: rgba(0, 120, 212, 0.04);
+    }
+    .tab-counter {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #e0e0e0;
+      color: #333;
+    }
+    .tab-btn.active .tab-counter {
+      background: var(--primary);
+      color: #fff;
+    }
+    .tab-counter.alert {
+      background: #d83b01;
+      color: #fff;
+    }
+
+    .tab-pane {
+      display: none;
+    }
+    .tab-pane.active {
+      display: block;
+    }
+
+    /* Modal */
+    .modal-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0, 0, 0, 0.6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      padding: 20px;
+    }
+    .modal-content {
+      background: #fff;
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      max-width: 480px;
+      width: 100%;
+      box-shadow: var(--shadow-lg);
+      animation: popIn 0.2s ease-out;
+    }
+    @keyframes popIn {
+      from { transform: scale(0.95); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+    .modal-title {
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .modal-subtitle {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-bottom: 20px;
+    }
+
+    /* Action Buttons in table */
+    .action-group {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .btn-xs {
+      padding: 4px 10px;
+      font-size: 12px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .btn-verify {
+      background: #dff6dd;
+      color: #107c41;
+      border-color: #107c41;
+    }
+    .btn-verify:hover { background: #c8eec5; }
+    .btn-link {
+      background: #eff6fc;
+      color: #0078d4;
+      border-color: #0078d4;
+    }
+    .btn-link:hover { background: #deecf9; }
+    .btn-danger-xs {
+      background: #fde7e9;
+      color: #a80000;
+      border-color: #a80000;
+    }
+    .btn-danger-xs:hover { background: #f9d2d5; }
+
+    /* Login Screen */
+    #loginScreen {
+      min-height: 80vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .login-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 36px;
+      max-width: 400px;
+      width: 100%;
+      text-align: center;
+      box-shadow: var(--shadow-md);
+    }
+    .pin-input {
+      font-size: 24px;
+      letter-spacing: 8px;
+      text-align: center;
+      width: 100%;
+      padding: 12px;
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      margin: 20px 0;
+      font-family: monospace;
+    }
+    .pin-input:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    /* Logs view */
+    .log-box-admin {
+      background: #1e1e1e;
+      color: #d4d4d4;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.6;
+      padding: 16px;
+      border-radius: 8px;
+      max-height: 480px;
+      overflow-y: auto;
+      text-align: left;
+    }
+    .log-row {
+      border-bottom: 1px solid #2d2d2d;
+      padding: 6px 0;
+      word-break: break-word;
+    }
+    .log-service-badge {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      margin-right: 6px;
+    }
+    .badge-wa { background: #25D366; color: #000; }
+    .badge-imap { background: #ea4335; color: #fff; }
+    .badge-admin { background: #0078d4; color: #fff; }
+    .badge-matcher { background: #fbbc05; color: #000; }
+    .badge-system { background: #6c757d; color: #fff; }
+  </style>
+</head>
+<body>
+
+  <!-- ========================================== -->
+  <!-- 1. PIN AUTHENTICATION SCREEN -->
+  <!-- ========================================== -->
+  <div id="loginScreen">
+    <div class="login-card">
+      <div style="font-size: 44px; margin-bottom: 12px;">🔐</div>
+      <h2 style="font-size: 22px; margin-bottom: 6px;">Admin Access</h2>
+      <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 16px;">
+        Enter your secure Admin PIN to manage pledges, verify payments, and inspect live logs.
+      </p>
+      <form id="pinForm">
+        <input type="password" id="pinInput" class="pin-input" placeholder="••••" maxlength="8" autofocus required>
+        <div id="pinError" style="color: #a80000; font-size: 13px; margin-bottom: 12px; display: none;">
+          Incorrect PIN. Please try again.
+        </div>
+        <button type="submit" class="btn btn-primary" style="width: 100%;" id="pinSubmitBtn">
+          Unlock Dashboard
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- 2. MAIN ADMIN DASHBOARD -->
+  <!-- ========================================== -->
+  <div id="adminApp" style="display: none;" class="admin-container">
+    
+    <!-- Topbar -->
+    <div class="admin-topbar">
+      <div class="admin-title-group">
+        <span class="admin-badge">Admin</span>
+        <div>
+          <h1 style="font-size: 22px; font-weight: 700;" id="adminHeaderTitle">Admin Control Center</h1>
+          <p style="font-size: 13px; color: var(--text-secondary);" id="honoreeNameDisplay">
+            Memorial Tribute & Donation Pathway
+          </p>
+        </div>
+      </div>
+      <div style="display: flex; gap: 10px; align-items: center;">
+        <button class="btn btn-secondary btn-sm" id="btnRefreshAll">
+          🔄 Refresh
+        </button>
+        <a href="/dashboard" class="btn btn-secondary btn-sm" target="_blank">
+          👁️ Public Board
+        </a>
+        <a href="/whatsapp" class="btn btn-secondary btn-sm" target="_blank">
+          📱 WhatsApp QR
+        </a>
+        <button class="btn btn-secondary btn-sm" id="btnLogout" style="color: #a80000;">
+          🚪 Log Out
+        </button>
+      </div>
+    </div>
+
+    <!-- System Health Pills -->
+    <div class="system-pills" id="systemPillsContainer">
+      <span class="pill pill-green" id="pillDb">🐘 Neon DB: Connected</span>
+      <span class="pill pill-green" id="pillWa">📱 WhatsApp: Checking...</span>
+      <span class="pill pill-blue" id="pillImap">📬 PalmPay IMAP: Checking...</span>
+      <span class="pill pill-blue" id="pillGrace">⏳ Grace Period: 30 Mins</span>
+    </div>
+
+    <!-- Quick Stats Cards -->
+    <div class="stats-grid" style="margin-bottom: 24px;">
+      <div class="stat-card">
+        <div class="stat-icon">💰</div>
+        <div class="stat-info">
+          <h3>Total Raised (Verified)</h3>
+          <div class="stat-value" id="statTotalAmount">₦0.00</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">👥</div>
+        <div class="stat-info">
+          <h3>Verified Donors</h3>
+          <div class="stat-value" id="statVerifiedCount">0</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">⏳</div>
+        <div class="stat-info">
+          <h3>Pending Pledges</h3>
+          <div class="stat-value" id="statPendingCount">0</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">📬</div>
+        <div class="stat-info">
+          <h3>Unlinked Transfers</h3>
+          <div class="stat-value" id="statUnlinkedCount">0</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab Navigation -->
+    <div class="tab-nav">
+      <button class="tab-btn active" data-tab="pendingTab">
+        ⏳ Pending Pledges
+        <span class="tab-counter" id="badgePending">0</span>
+      </button>
+      <button class="tab-btn" data-tab="unlinkedTab">
+        📬 Direct Bank Transfers (Unlinked)
+        <span class="tab-counter" id="badgeUnlinked">0</span>
+      </button>
+      <button class="tab-btn" data-tab="verifiedTab">
+        ✅ Verified Donors
+        <span class="tab-counter" id="badgeVerified">0</span>
+      </button>
+      <button class="tab-btn" data-tab="logsTab">
+        📜 System & WhatsApp Audit Logs
+      </button>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- TAB 1: PENDING PLEDGES -->
+    <!-- ========================================== -->
+    <div id="pendingTab" class="tab-pane active">
+      <div class="card" style="padding: 20px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
+          <div>
+            <h3 style="font-size: 16px; font-weight: 600;">Pledges Awaiting Bank Transfer</h3>
+            <p style="font-size: 13px; color: var(--text-secondary);">
+              Donors who submitted the form. PalmPay auto-reconciles these when money arrives. If someone transferred with different details, click <strong>Force Verify</strong>.
+            </p>
+          </div>
+          <input type="text" id="searchPending" placeholder="Search pending..." style="padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; max-width: 240px;">
+        </div>
+
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Ref</th>
+                <th>Donor Name (Bank Form)</th>
+                <th>WhatsApp Number</th>
+                <th>Submitted At</th>
+                <th>30-Min Grace Status</th>
+                <th style="text-align: right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyPending">
+              <tr><td colspan="6" style="text-align: center; padding: 32px; color: var(--text-secondary);">Loading pending pledges...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- TAB 2: UNLINKED DIRECT TRANSFERS -->
+    <!-- ========================================== -->
+    <div id="unlinkedTab" class="tab-pane">
+      <div class="card" style="padding: 20px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
+          <div>
+            <h3 style="font-size: 16px; font-weight: 600;">Incoming Transfers Without Prior Form (Tier 4)</h3>
+            <p style="font-size: 13px; color: var(--text-secondary);">
+              Transfers that arrived directly into PalmPay. Since PalmPay masks phone numbers, click <strong>Link to Pending Donor</strong> to match with a donor, or <strong>Add Phone</strong> to send their tribute link.
+            </p>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Ref</th>
+                <th>Sender (from Bank)</th>
+                <th>Amount</th>
+                <th>Session ID / Alert Details</th>
+                <th>Received At</th>
+                <th style="text-align: right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyUnlinked">
+              <tr><td colspan="6" style="text-align: center; padding: 32px; color: var(--text-secondary);">Loading direct transfers...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- TAB 3: VERIFIED DONORS -->
+    <!-- ========================================== -->
+    <div id="verifiedTab" class="tab-pane">
+      <div class="card" style="padding: 20px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
+          <div>
+            <h3 style="font-size: 16px; font-weight: 600;">All Verified Donors (Published on Live Board)</h3>
+            <p style="font-size: 13px; color: var(--text-secondary);">
+              All donations confirmed and appearing on the public dashboard. You can resend WhatsApp magic tribute links at any time.
+            </p>
+          </div>
+          <div style="display: flex; gap: 10px;">
+            <input type="text" id="searchVerified" placeholder="Search verified..." style="padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; max-width: 220px;">
+            <button class="btn btn-secondary btn-sm" id="btnExportCsv">📥 Export CSV</button>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Ref</th>
+                <th>Bank Sender</th>
+                <th>Nickname</th>
+                <th>Amount</th>
+                <th>WhatsApp</th>
+                <th>Tribute Message</th>
+                <th>Verified Date</th>
+                <th style="text-align: right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyVerified">
+              <tr><td colspan="8" style="text-align: center; padding: 32px; color: var(--text-secondary);">Loading verified donors...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- TAB 4: AUDIT & SYSTEM LOGS -->
+    <!-- ========================================== -->
+    <div id="logsTab" class="tab-pane">
+      <div class="card" style="padding: 20px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
+          <div>
+            <h3 style="font-size: 16px; font-weight: 600;">System, PalmPay & WhatsApp Audit Trail</h3>
+            <p style="font-size: 13px; color: var(--text-secondary);">
+              Every email poll, Baileys event, auto-reconciliation, and admin action recorded permanently in Neon PostgreSQL.
+            </p>
+          </div>
+          <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <select id="logServiceFilter" style="padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px;">
+              <option value="">All Services</option>
+              <option value="whatsapp">WhatsApp / Baileys</option>
+              <option value="email-listener">Email Listener (PalmPay)</option>
+              <option value="matcher">Alert Matcher</option>
+              <option value="admin">Admin Actions</option>
+              <option value="telegram">Telegram Alerts</option>
+              <option value="system">System / Database</option>
+            </select>
+            <input type="text" id="searchLogs" placeholder="Search logs..." style="padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; max-width: 200px;">
+            <button class="btn btn-secondary btn-sm" id="btnRefreshLogs">🔄 Refresh</button>
+            <button class="btn btn-secondary btn-sm" id="btnExportLogs">📥 Export .txt</button>
+          </div>
+        </div>
+
+        <div class="log-box-admin" id="logsDisplay">
+          <div style="color: #888; text-align: center; padding: 24px;">Loading system logs from database...</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ========================================== -->
+  <!-- MODALS -->
+  <!-- ========================================== -->
+
+  <!-- Modal: Force Verify -->
+  <div id="verifyModal" class="modal-overlay" style="display: none;">
+    <div class="modal-content">
+      <h3 class="modal-title">⚡ Force Verify Pledge</h3>
+      <p class="modal-subtitle" id="verifyModalSubtitle">Confirm donation payment and immediately send WhatsApp tribute link to donor.</p>
+      <form id="verifyForm">
+        <input type="hidden" id="verifyRef">
+        <div style="margin-bottom: 16px;">
+          <label style="font-size: 13px; font-weight: 600; display: block; margin-bottom: 6px;">Donation Amount (₦):</label>
+          <input type="number" id="verifyAmount" step="10" placeholder="e.g. 5000" style="width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 15px;" required>
+        </div>
+        <div style="margin-bottom: 20px;">
+          <label style="font-size: 13px; font-weight: 600; display: block; margin-bottom: 6px;">Admin Note (Optional):</label>
+          <input type="text" id="verifyRemark" placeholder="e.g. Verified via PalmPay bank app receipt" style="width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px;">
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 10px;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('verifyModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="btnConfirmVerify">✅ Confirm & Send WhatsApp</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Link Direct Transfer to Pending Pledge -->
+  <div id="linkModal" class="modal-overlay" style="display: none;">
+    <div class="modal-content">
+      <h3 class="modal-title">🔗 Link Transfer to Donor</h3>
+      <p class="modal-subtitle" id="linkModalSubtitle">Merge this direct bank transfer into an existing pending pledge.</p>
+      <form id="linkForm">
+        <input type="hidden" id="linkDirectRef">
+        <div style="margin-bottom: 16px;">
+          <label style="font-size: 13px; font-weight: 600; display: block; margin-bottom: 6px;">Select Pending Donor:</label>
+          <select id="linkTargetSelect" style="width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px;" required>
+            <option value="">-- Choose a pending pledge --</option>
+          </select>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 10px;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('linkModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="btnConfirmLink">🔗 Link & Send WhatsApp</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Assign Phone to Unlinked Transfer -->
+  <div id="phoneModal" class="modal-overlay" style="display: none;">
+    <div class="modal-content">
+      <h3 class="modal-title">📱 Add Donor Contact Info</h3>
+      <p class="modal-subtitle" id="phoneModalSubtitle">Add WhatsApp number and donor name to send magic tribute link.</p>
+      <form id="phoneForm">
+        <input type="hidden" id="phoneRef">
+        <div style="margin-bottom: 12px;">
+          <label style="font-size: 13px; font-weight: 600; display: block; margin-bottom: 6px;">WhatsApp Phone Number:</label>
+          <input type="tel" id="inputPhone" placeholder="08012345678" style="width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px;" required>
+        </div>
+        <div style="margin-bottom: 16px;">
+          <label style="font-size: 13px; font-weight: 600; display: block; margin-bottom: 6px;">First & Last Name (Optional):</label>
+          <input type="text" id="inputName" placeholder="Donor's Full Name" style="width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px;">
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 10px;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('phoneModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="btnConfirmPhone">💾 Save & Send WhatsApp</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- JavaScript Application Logic -->
+  <script src="/js/admin.js"></script>
+</body>
+</html>
+

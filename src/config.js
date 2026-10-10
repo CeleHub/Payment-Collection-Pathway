@@ -10,6 +10,7 @@ module.exports = {
 
   // Tribute / Honoree config
   honoreeName: process.env.HONOREE_NAME || 'Our Honoree',
+  adminPin: process.env.ADMIN_PIN || '7788',
 
   // Receiving Bank details (PalmPay or any bank)
   bank: {

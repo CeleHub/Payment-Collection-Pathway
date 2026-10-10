@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const config = require('../config');
-const { dbService } = require('../db');
+const { dbService, isPostgres } = require('../db');
 const { scheduleDelayedPledgeAlert, notifyAdminNewPledge, getBotInstance } = require('../services/telegramBot');
 const { dispatchAllConfirmations } = require('../services/notifier');
 const { processBankAlert } = require('../services/alertMatcher');
@@ -322,6 +322,214 @@ router.post('/whatsapp/reconnect', async (req, res) => {
     res.json({ success: true, message: 'Reconnection triggered.' });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * 7. Admin Dashboard Endpoints (Protected by ADMIN_PIN)
+ */
+function requireAdminPin(req, res, next) {
+  const pin = req.headers['x-admin-pin'] || req.query.pin || req.body?.pin;
+  if (!pin || pin.toString().trim() !== (config.adminPin || '7788').toString().trim()) {
+    return res.status(401).json({ success: false, error: 'Unauthorized: Invalid Admin PIN' });
+  }
+  next();
+}
+
+// Check PIN validity
+router.post('/admin/auth', (req, res) => {
+  const { pin } = req.body;
+  if (!pin || pin.toString().trim() !== (config.adminPin || '7788').toString().trim()) {
+    return res.status(401).json({ success: false, error: 'Incorrect Admin PIN. Access denied.' });
+  }
+  res.json({
+    success: true,
+    message: 'Authenticated successfully',
+    honoreeName: config.honoreeName
+  });
+});
+
+// Admin Overview & Full State
+router.get('/admin/overview', requireAdminPin, async (req, res) => {
+  try {
+    const data = await dbService.getAdminOverview();
+    const waStatus = getWhatsAppStatus();
+
+    res.json({
+      success: true,
+      honoreeName: config.honoreeName,
+      currencySymbol: config.bank.currencySymbol,
+      stats: data.stats,
+      pending: data.pending,
+      unlinked: data.unlinked,
+      verified: data.verified,
+      system: {
+        whatsapp: waStatus,
+        imap: {
+          enabled: config.imap.enabled,
+          user: config.imap.user ? config.imap.user.replace(/(.{2})(.*)(@.*)/, '$1***$3') : 'Not Configured',
+          pollInterval: config.imap.pollIntervalSeconds
+        },
+        database: isPostgres ? 'Neon Cloud PostgreSQL' : 'Local SQLite',
+        bank: config.bank,
+        pledgeGracePeriodMinutes: config.telegram.pledgeGracePeriodMinutes
+      }
+    });
+  } catch (err) {
+    console.error('Error fetching admin overview:', err);
+    res.status(500).json({ success: false, error: 'Failed to fetch admin overview.' });
+  }
+});
+
+// Admin Force Verify a Pending Pledge
+router.post('/admin/verify/:ref', requireAdminPin, async (req, res) => {
+  try {
+    const ref = req.params.ref.toUpperCase();
+    const amount = req.body.amount ? parseFloat(req.body.amount) : null;
+    const adminRemark = req.body.remark || 'Manually verified via Admin Dashboard';
+
+    const result = await dbService.verifyDonation(ref, {
+      amount,
+      rawAlert: adminRemark
+    });
+
+    if (!result.record) {
+      return res.status(404).json({ success: false, error: `Donation with reference ${ref} not found.` });
+    }
+
+    // Trigger WhatsApp & Notifier
+    const bot = getBotInstance();
+    const notificationSummary = await dispatchAllConfirmations(result.record, bot);
+
+    await dbService.addSystemLog('admin', 'info', `Force-verified pledge ${ref} (${result.record.sender_bank_name}) for ₦${result.record.amount || 0}`);
+
+    res.json({
+      success: true,
+      message: `Pledge ${ref} verified successfully! Magic tribute link sent via WhatsApp.`,
+      record: result.record,
+      notifications: notificationSummary
+    });
+  } catch (err) {
+    console.error('Error in admin verify:', err);
+    res.status(500).json({ success: false, error: err.message || 'Failed to verify donation.' });
+  }
+});
+
+// Admin Link an Unlinked Direct Transfer to a Pending Pledge
+router.post('/admin/reassign', requireAdminPin, async (req, res) => {
+  try {
+    const { directRef, targetRef } = req.body;
+    if (!directRef || !targetRef) {
+      return res.status(400).json({ success: false, error: 'Both directRef and targetRef are required.' });
+    }
+
+    const cleanDirect = directRef.trim().toUpperCase();
+    const cleanTarget = targetRef.trim().toUpperCase();
+
+    const result = await dbService.reassignDirectDonation(cleanDirect, cleanTarget);
+    if (!result.success) {
+      return res.status(400).json({ success: false, error: result.reason || 'Failed to link records.' });
+    }
+
+    // Trigger notifications for target record
+    const bot = getBotInstance();
+    const notificationSummary = await dispatchAllConfirmations(result.record, bot);
+
+    await dbService.addSystemLog('admin', 'info', `Linked direct transfer ${cleanDirect} to pending pledge ${cleanTarget} (${result.record.sender_bank_name})`);
+
+    res.json({
+      success: true,
+      message: `Direct transfer ${cleanDirect} successfully linked to ${cleanTarget}! Tribute link sent via WhatsApp.`,
+      record: result.record,
+      notifications: notificationSummary
+    });
+  } catch (err) {
+    console.error('Error reassigning donation:', err);
+    res.status(500).json({ success: false, error: err.message || 'Failed to link donation.' });
+  }
+});
+
+// Admin Assign Phone & Contact Info to an Unlinked Record
+router.post('/admin/assign-phone/:ref', requireAdminPin, async (req, res) => {
+  try {
+    const ref = req.params.ref.toUpperCase();
+    const { phone, firstName, lastName, sendWhatsApp } = req.body;
+
+    if (!phone || !phone.trim()) {
+      return res.status(400).json({ success: false, error: 'Phone number is required.' });
+    }
+
+    const updated = await dbService.updateDonorContact(ref, {
+      whatsapp_number: phone.trim(),
+      first_name: firstName ? firstName.trim() : null,
+      last_name: lastName ? lastName.trim() : null
+    });
+
+    let notificationSummary = null;
+    if (sendWhatsApp !== false) {
+      const bot = getBotInstance();
+      notificationSummary = await dispatchAllConfirmations(updated, bot);
+    }
+
+    await dbService.addSystemLog('admin', 'info', `Assigned phone ${phone} to record ${ref}`);
+
+    res.json({
+      success: true,
+      message: `Contact info updated for ${ref}. ${sendWhatsApp !== false ? 'Tribute link sent via WhatsApp.' : ''}`,
+      record: updated,
+      notifications: notificationSummary
+    });
+  } catch (err) {
+    console.error('Error assigning phone:', err);
+    res.status(500).json({ success: false, error: err.message || 'Failed to update contact info.' });
+  }
+});
+
+// Admin Resend WhatsApp Tribute Link
+router.post('/admin/resend-whatsapp/:ref', requireAdminPin, async (req, res) => {
+  try {
+    const ref = req.params.ref.toUpperCase();
+    const donation = await dbService.getDonationByReference(ref);
+
+    if (!donation) {
+      return res.status(404).json({ success: false, error: `Donation reference ${ref} not found.` });
+    }
+
+    if (!donation.whatsapp_number) {
+      return res.status(400).json({ success: false, error: `Donation ${ref} has no WhatsApp number on record.` });
+    }
+
+    const bot = getBotInstance();
+    const notificationSummary = await dispatchAllConfirmations(donation, bot);
+
+    await dbService.addSystemLog('admin', 'info', `Resent WhatsApp tribute link for ${ref} to ${donation.whatsapp_number}`);
+
+    res.json({
+      success: true,
+      message: `Tribute link resent successfully to ${donation.whatsapp_number}!`,
+      notifications: notificationSummary
+    });
+  } catch (err) {
+    console.error('Error resending WhatsApp:', err);
+    res.status(500).json({ success: false, error: err.message || 'Failed to resend WhatsApp link.' });
+  }
+});
+
+// Admin Delete Record
+router.delete('/admin/donation/:ref', requireAdminPin, async (req, res) => {
+  try {
+    const ref = req.params.ref.toUpperCase();
+    await dbService.deleteDonationByReference(ref);
+
+    await dbService.addSystemLog('admin', 'warn', `Admin deleted record ${ref}`);
+
+    res.json({
+      success: true,
+      message: `Record ${ref} was successfully deleted.`
+    });
+  } catch (err) {
+    console.error('Error deleting donation:', err);
+    res.status(500).json({ success: false, error: err.message || 'Failed to delete record.' });
   }
 });
 
