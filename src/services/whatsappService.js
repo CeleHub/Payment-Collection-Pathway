@@ -3,6 +3,8 @@ const qrcode = require('qrcode-terminal');
 const path = require('path');
 const pino = require('pino');
 const config = require('../config');
+const { authStorage, isPostgres } = require('../db');
+const { useDbAuthState } = require('./dbAuthState');
 
 let sock = null;
 let isConnected = false;
@@ -20,8 +22,19 @@ async function initWhatsAppBridge() {
   isConnecting = true;
 
   try {
-    const authFolder = path.resolve(config.dataDir, 'whatsapp_auth');
-    const { state, saveCreds } = await useMultiFileAuthState(authFolder);
+    let state, saveCreds;
+
+    if (isPostgres && authStorage) {
+      console.log('🐘 [WhatsApp] Loading session from Cloud Neon PostgreSQL database...');
+      const dbAuth = await useDbAuthState(authStorage);
+      state = dbAuth.state;
+      saveCreds = dbAuth.saveCreds;
+    } else {
+      const authFolder = path.resolve(config.dataDir, 'whatsapp_auth');
+      const multiFile = await useMultiFileAuthState(authFolder);
+      state = multiFile.state;
+      saveCreds = multiFile.saveCreds;
+    }
 
     sock = makeWASocket({
       auth: state,
@@ -50,6 +63,9 @@ async function initWhatsAppBridge() {
         isConnecting = false;
         const userJid = sock.user?.id || 'Connected';
         console.log(`\n✅ [WhatsApp] Connected successfully! (JID: ${userJid})`);
+        if (isPostgres) {
+          console.log('💾 [WhatsApp] Session saved to Neon PostgreSQL! Survives all Render redeployments and restarts.');
+        }
         console.log('🚀 Ready to send automated donation receipts via WhatsApp.\n');
       }
 
@@ -63,7 +79,7 @@ async function initWhatsAppBridge() {
         if (shouldReconnect) {
           setTimeout(initWhatsAppBridge, 5000);
         } else {
-          console.log('⚠️  [WhatsApp] Logged out. Delete the whatsapp_auth folder and restart to generate a new QR code.');
+          console.log('⚠️  [WhatsApp] Logged out. Scan the new QR code when prompted to re-authenticate.');
         }
       }
     });

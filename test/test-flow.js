@@ -53,6 +53,14 @@ async function runTests() {
   console.log('🧪 Starting End-to-End Verification Test (New 3-Field + Immutability Flow)...\n');
 
   try {
+    // Reset test table for idempotent test runs
+    const { db, pool, isPostgres } = require('../src/db');
+    if (isPostgres && pool) {
+      await pool.query('DELETE FROM donations');
+    } else if (db) {
+      await new Promise(r => db.run('DELETE FROM donations', r));
+    }
+
     // 1. Test Config Endpoint
     console.log('1️⃣ Testing GET /api/config...');
     const configRes = await request('GET', '/api/config');
@@ -305,6 +313,14 @@ async function runTests() {
   } catch (err) {
     console.error('❌ Test failed:', err);
   } finally {
+    try {
+      const { db, pool, isPostgres } = require('../src/db');
+      if (isPostgres && pool) {
+        await pool.query('DELETE FROM donations');
+      } else if (db) {
+        await new Promise(r => db.run('DELETE FROM donations', r));
+      }
+    } catch (_) {}
     server.close();
     process.exit(0);
   }

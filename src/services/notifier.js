@@ -63,50 +63,16 @@ ${config.baseUrl}/dashboard
 Thank you for your love and support! ❤️`;
   }
 
-  // 1. Baileys Local QR Bridge (Method 2)
-  if (config.whatsapp.provider === 'baileys') {
-    const { sendBaileysMessage, isWhatsAppReady } = require('./whatsappService');
-    if (isWhatsAppReady()) {
-      return await sendBaileysMessage(phone, messageBody);
-    } else {
-      const waDirectUrl = `https://wa.me/${phone}?text=${encodeURIComponent(messageBody)}`;
-      console.log(`[Notifier:WhatsApp (Simulated)] Baileys QR bridge waiting for scan. Fallback: ${waDirectUrl}`);
-      return { success: true, simulated: true, directUrl: waDirectUrl };
-    }
+  // 1. Baileys WhatsApp QR Bridge
+  const { sendBaileysMessage, isWhatsAppReady } = require('./whatsappService');
+  if (isWhatsAppReady()) {
+    return await sendBaileysMessage(phone, messageBody);
+  } else {
+    // Fallback when terminal QR hasn't been scanned yet
+    const waDirectUrl = `https://wa.me/${phone}?text=${encodeURIComponent(messageBody)}`;
+    console.log(`[Notifier:WhatsApp (Simulated)] Baileys QR bridge waiting for scan. Fallback: ${waDirectUrl}`);
+    return { success: true, simulated: true, directUrl: waDirectUrl };
   }
-
-  // 2. Meta WhatsApp Cloud API (Method 1)
-  if (config.whatsapp.token && config.whatsapp.phoneNumberId) {
-    try {
-      const url = `https://graph.facebook.com/v19.0/${config.whatsapp.phoneNumberId}/messages`;
-      const response = await axios.post(
-        url,
-        {
-          messaging_product: 'whatsapp',
-          recipient_type: 'individual',
-          to: phone,
-          type: 'text',
-          text: { preview_url: true, body: messageBody }
-        },
-        {
-          headers: {
-            Authorization: `Bearer ${config.whatsapp.token}`,
-            'Content-Type': 'application/json'
-          }
-        }
-      );
-      console.log(`[Notifier:WhatsApp Cloud API] Sent to +${phone}. ID: ${response.data.messages?.[0]?.id}`);
-      return { success: true, api: 'meta_cloud_api', messageId: response.data.messages?.[0]?.id };
-    } catch (err) {
-      console.error(`[Notifier:WhatsApp Cloud API] Error sending to +${phone}:`, err.response?.data || err.message);
-      return { success: false, error: err.message };
-    }
-  }
-
-  // 3. Fallback / Direct Link
-  const waDirectUrl = `https://wa.me/${phone}?text=${encodeURIComponent(messageBody)}`;
-  console.log(`[Notifier:WhatsApp (Simulated)] Direct link for +${phone}: ${waDirectUrl}`);
-  return { success: true, simulated: true, directUrl: waDirectUrl };
 }
 
 async function dispatchDonorConfirmation(donor, options = {}) {

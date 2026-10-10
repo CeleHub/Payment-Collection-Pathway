@@ -159,28 +159,70 @@ The test suite validates:
 
 ---
 
-## ☁️ Deploying to Render.com (Recommended & Free)
+## ☁️ 100% Free Production Deployment (Render + Neon DB + UptimeRobot)
 
-Render runs a persistent Node.js web service that keeps your SQLite database, WhatsApp QR bridge, and PalmPay email listener running 24/7.
+This architecture runs completely **$0/month free** with zero data loss and persistent WhatsApp credentials:
 
-1. **Push your code to GitHub** (private or public repository).
+```
+┌────────────────────────────────┐       ┌────────────────────────────────┐
+│   Render Free Web Service      │ ───▶  │      Neon PostgreSQL (Free)     │
+│  • Express API & Public Portal │       │  • Donations & Verified Data   │
+│  • IMAP PalmPay Email Listener │       │  • Baileys WhatsApp Session    │
+│  • Baileys WhatsApp QR Bridge  │       └────────────────────────────────┘
+└────────────────────────────────┘
+                 ▲
+                 │ (pings /health every 5 mins)
+┌────────────────────────────────┐
+│     UptimeRobot (Free)         │
+│  • Prevents container sleep    │
+└────────────────────────────────┘
+```
+
+### Step 1: Create a Free Neon PostgreSQL Database (60 Seconds)
+1. Go to **[neon.tech](https://neon.tech)** and sign up for free (no credit card required).
+2. Click **Create Project** (Name: `payment-pathway`).
+3. Under **Connection Details**, copy your connection string:
+   ```
+   postgresql://[user]:[password]@[endpoint].neon.tech/neondb?sslmode=require
+   ```
+
+### Step 2: Deploy Web Service on Render
+1. Push this repository to your GitHub account.
 2. Go to **[dashboard.render.com](https://dashboard.render.com)** and click **New + ➔ Web Service**.
-3. Select your repository.
-4. Configure settings:
-   - **Name:** `tribute-collection` (or your preferred name)
+3. Connect your GitHub repository.
+4. Settings:
+   - **Name:** `payment-pathway`
    - **Environment:** `Node`
    - **Build Command:** `npm install`
    - **Start Command:** `npm start`
-   - **Plan:** Free
-5. In **Environment Variables**, add the keys from your `.env`:
-   - `HONOREE_NAME`
-   - `BANK_NAME`, `ACCOUNT_NUMBER`, `ACCOUNT_NAME`
-   - `WHATSAPP_PROVIDER=baileys`
-   - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_CHAT_ID`
-   - `IMAP_ENABLED`, `IMAP_USER`, `IMAP_PASS`
-   - `BASE_URL`: Set to your live Render URL (e.g. `https://tribute-collection.onrender.com`)
+   - **Instance Type:** `Free`
+5. In **Environment Variables**, add:
+   - `DATABASE_URL`: *(Your Neon PostgreSQL connection string from Step 1)*
+   - `HONOREE_NAME`: `Our Dear Friend`
+   - `BANK_NAME`: `PalmPay`
+   - `ACCOUNT_NUMBER`: `9122651327`
+   - `ACCOUNT_NAME`: `Celestine Tribute Fund`
+   - `TELEGRAM_BOT_TOKEN`: `your_bot_token`
+   - `TELEGRAM_ADMIN_CHAT_ID`: `your_telegram_id`
+   - `IMAP_ENABLED`: `true`
+   - `IMAP_USER`: `your_email@gmail.com`
+   - `IMAP_PASS`: `your_16_character_app_password`
+   - `BASE_URL`: `https://[your-app-name].onrender.com`
 6. Click **Deploy Web Service**!
-7. When deployed, view your **Render Logs** to scan your WhatsApp QR code once, and your automated system is live worldwide.
+
+### Step 3: Connect WhatsApp (Scan Once)
+1. In Render, open the **Logs** tab.
+2. When the QR code renders, scan it using WhatsApp on your phone (**Linked Devices ➔ Link a Device**).
+3. **Session is now saved in Neon DB!** Even when you push new code to GitHub or Render restarts, WhatsApp will reconnect automatically without requiring a re-scan.
+
+### Step 4: Prevent Render Sleep with UptimeRobot (100% Free)
+1. Go to **[uptimerobot.com](https://uptimerobot.com)** and create a free account.
+2. Click **Add New Monitor**:
+   - **Monitor Type:** `HTTP(s)`
+   - **Friendly Name:** `Payment Portal Ping`
+   - **URL:** `https://[your-app-name].onrender.com/health`
+   - **Monitoring Interval:** `5 minutes`
+3. Click **Create Monitor**. Your Render web service will now stay awake 24/7 listening for PalmPay email alerts and processing transfers without ever going to sleep!
 
 ---
 

@@ -6,6 +6,7 @@ module.exports = {
   nodeEnv: process.env.NODE_ENV || 'development',
   baseUrl: process.env.BASE_URL || 'http://localhost:3000',
   dataDir: process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.resolve(__dirname, '..'),
+  databaseUrl: process.env.DATABASE_URL || '',
 
   // Tribute / Honoree config
   honoreeName: process.env.HONOREE_NAME || 'Our Honoree',
@@ -25,22 +26,9 @@ module.exports = {
     adminChatId: process.env.TELEGRAM_ADMIN_CHAT_ID || ''
   },
 
-  // Email (SMTP / Nodemailer)
-  email: {
-    host: process.env.SMTP_HOST || 'smtp.gmail.com',
-    port: parseInt(process.env.SMTP_PORT || '587', 10),
-    secure: process.env.SMTP_SECURE === 'true',
-    user: process.env.SMTP_USER || '',
-    pass: process.env.SMTP_PASS || '',
-    from: process.env.EMAIL_FROM || 'Tribute Committee <noreply@example.com>'
-  },
-
-  // WhatsApp (Provider: 'baileys' for QR Code scan, or 'meta' for Cloud API)
+  // WhatsApp Bridge (Zero-fee Baileys QR code)
   whatsapp: {
-    provider: process.env.WHATSAPP_PROVIDER || 'baileys',
-    token: process.env.WHATSAPP_TOKEN || '',
-    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || '',
-    customGatewayUrl: process.env.WHATSAPP_CUSTOM_GATEWAY_URL || ''
+    provider: process.env.WHATSAPP_PROVIDER || 'baileys'
   },
 
   // Automated PalmPay Email Alert Ingestion (IMAP)

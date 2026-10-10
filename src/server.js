@@ -31,6 +31,15 @@ app.get('/tribute/:ref', (req, res) => {
   res.sendFile(path.join(__dirname, '../public/tribute.html'));
 });
 
+// Health check endpoint for UptimeRobot (prevents Render container sleep)
+app.get('/health', (req, res) => {
+  res.json({
+    status: 'ok',
+    uptime: Math.floor(process.uptime()),
+    timestamp: new Date().toISOString()
+  });
+});
+
 // Start Telegram Bot
 initTelegramBot();
 
