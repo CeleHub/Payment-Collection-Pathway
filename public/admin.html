@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
   <title>Admin Dashboard & Control Center</title>
   <link rel="stylesheet" href="/css/style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -17,32 +17,33 @@
       padding: 20px;
     }
     .login-card {
-      background: #ffffff;
-      border: 1px solid var(--border);
+      background: var(--bg-surface-solid);
+      border: 1px solid var(--border-strong);
       border-radius: var(--radius-lg);
-      padding: 36px 28px;
-      max-width: 380px;
+      padding: 40px 32px;
+      max-width: 400px;
       width: 100%;
       text-align: center;
-      box-shadow: var(--shadow-lg);
+      box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.08);
     }
     .pin-input {
       font-size: 24px;
       letter-spacing: 10px;
       text-align: center;
       width: 100%;
-      padding: 12px 14px;
+      padding: 13px 16px;
       border: 1px solid var(--border-strong);
       border-radius: var(--radius-sm);
       margin: 20px 0 14px;
       font-family: var(--font-mono);
-      background: var(--bg-subtle);
+      background: rgba(11, 17, 32, 0.95);
+      color: #ffffff;
+      box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.3);
     }
     .pin-input:focus {
       outline: none;
       border-color: var(--primary-accent);
-      background: #ffffff;
-      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
     }
     .action-group {
       display: flex;
@@ -58,11 +59,11 @@
   <!-- ========================================== -->
   <div id="loginScreen">
     <div class="login-card">
-      <div style="width: 48px; height: 48px; margin: 0 auto 16px; border-radius: var(--radius-sm); background: var(--bg-subtle); display: flex; align-items: center; justify-content: center; border: 1px solid var(--border);">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary);"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      <div style="width: 52px; height: 52px; margin: 0 auto 16px; border-radius: var(--radius-sm); background: rgba(37, 99, 235, 0.15); display: flex; align-items: center; justify-content: center; border: 1px solid rgba(59, 130, 246, 0.3);">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary-accent);"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
       </div>
-      <h2 style="font-size: 20px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-main); margin-bottom: 4px;">Admin Access Portal</h2>
-      <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 8px;">
+      <h2 style="font-size: 21px; font-weight: 800; letter-spacing: -0.025em; color: var(--text-main); margin-bottom: 6px;">Admin Access Portal</h2>
+      <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 8px; line-height: 1.5;">
         Enter your secure administrative PIN to manage donor pledges, reconcile bank alerts, and view system logs.
       </p>
       <form id="pinForm">
@@ -105,7 +106,7 @@
         <a href="/whatsapp" class="btn btn-secondary btn-sm" target="_blank">
           <span>WhatsApp QR</span>
         </a>
-        <button class="btn btn-secondary btn-sm" id="btnLogout" style="color: var(--danger); border-color: var(--danger-border);">
+        <button class="btn btn-secondary btn-sm" id="btnLogout" style="color: #f87171; border-color: var(--danger-border);">
           <span>Log Out</span>
         </button>
       </div>
@@ -123,17 +124,17 @@
     <div class="stats-grid">
       <div class="stat-card">
         <div class="stat-icon">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary-accent);"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary-accent);"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>
         </div>
         <div class="stat-info">
           <h3>Total Raised (Verified)</h3>
-          <div class="stat-value" id="statTotalAmount">₦0.00</div>
+          <div class="stat-value" id="statTotalAmount" style="color: #34d399;">₦0.00</div>
         </div>
       </div>
 
       <div class="stat-card">
         <div class="stat-icon">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary-accent);"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #93c5fd;"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
         </div>
         <div class="stat-info">
           <h3>Verified Donors</h3>
@@ -143,17 +144,17 @@
 
       <div class="stat-card">
         <div class="stat-icon">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--warning);"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #fbbf24;"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         </div>
         <div class="stat-info">
           <h3>Pending Pledges</h3>
-          <div class="stat-value" id="statPendingCount">0</div>
+          <div class="stat-value" id="statPendingCount" style="color: #fbbf24;">0</div>
         </div>
       </div>
 
       <div class="stat-card">
         <div class="stat-icon">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary-accent);"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary-accent);"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
         </div>
         <div class="stat-info">
           <h3>Unlinked Direct Alerts</h3>
@@ -162,140 +163,143 @@
       </div>
     </div>
 
-    <!-- Tab Navigation -->
+    <!-- Navigation Tabs -->
     <div class="tab-nav">
       <button class="tab-btn active" data-tab="pendingTab">
         <span>Pending Pledges</span>
         <span class="tab-counter" id="badgePending">0</span>
       </button>
       <button class="tab-btn" data-tab="unlinkedTab">
-        <span>Direct Transfers (Unlinked)</span>
+        <span>Unlinked Bank Alerts</span>
         <span class="tab-counter" id="badgeUnlinked">0</span>
       </button>
       <button class="tab-btn" data-tab="verifiedTab">
-        <span>Verified Donors</span>
+        <span>Verified Donors & Tributes</span>
         <span class="tab-counter" id="badgeVerified">0</span>
       </button>
       <button class="tab-btn" data-tab="logsTab">
-        <span>System & Audit Trail</span>
+        <span>System & WhatsApp Logs</span>
       </button>
     </div>
 
-    <!-- ========================================== -->
-    <!-- TAB 1: PENDING PLEDGES -->
-    <!-- ========================================== -->
+    <!-- Tab 1: Pending Pledges -->
     <div id="pendingTab" class="tab-pane active">
-      <div class="card" style="padding: 20px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
-          <div>
-            <h3 style="font-size: 15px; font-weight: 700; color: var(--text-main);">Pledges Awaiting Bank Transfer</h3>
-            <p style="font-size: 12.5px; color: var(--text-muted);">
-              Registered donors. Automatically reconciled upon bank alert. Click <strong>Force Verify</strong> to manually confirm.
-            </p>
+      <div class="card">
+        <div class="toolbar">
+          <div class="search-box">
+            <span class="search-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            </span>
+            <input type="text" id="searchPending" placeholder="Filter pending pledges...">
           </div>
-          <input type="text" id="searchPending" placeholder="Search pending pledges..." style="padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 13px; max-width: 240px; height: 36px;">
+          <div style="font-size: 13px; color: var(--text-muted);">
+            Pledges await matching bank transfers. Admin notification triggers after 30-min grace.
+          </div>
         </div>
 
-        <div class="table-responsive">
+        <div class="table-responsive" style="margin-bottom: 0;">
           <table>
             <thead>
               <tr>
                 <th>Reference</th>
-                <th>Donor (Bank Form)</th>
-                <th>WhatsApp Number</th>
-                <th>Submitted</th>
-                <th>Grace Period Status</th>
-                <th style="text-align: right;">Actions</th>
+                <th>Donor (Form Input)</th>
+                <th>WhatsApp</th>
+                <th>Created At</th>
+                <th>Status / Grace</th>
+                <th style="text-align: right;">Action</th>
               </tr>
             </thead>
             <tbody id="tbodyPending">
-              <tr><td colspan="6" style="text-align: center; padding: 36px; color: var(--text-muted);">Loading pending pledges...</td></tr>
+              <tr>
+                <td colspan="6" style="text-align: center; padding: 32px; color: var(--text-muted);">
+                  Loading pending pledges...
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>
       </div>
     </div>
 
-    <!-- ========================================== -->
-    <!-- TAB 2: UNLINKED DIRECT TRANSFERS -->
-    <!-- ========================================== -->
+    <!-- Tab 2: Unlinked Direct Bank Alerts -->
     <div id="unlinkedTab" class="tab-pane">
-      <div class="card" style="padding: 20px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
-          <div>
-            <h3 style="font-size: 15px; font-weight: 700; color: var(--text-main);">Direct Bank Transfers (No Prior Form)</h3>
-            <p style="font-size: 12.5px; color: var(--text-muted);">
-              Payments received directly into PalmPay. Click <strong>Link to Donor</strong> to merge with a pending pledge, or <strong>Add Phone</strong> to send their tribute link.
-            </p>
+      <div class="card">
+        <div class="toolbar">
+          <div style="font-size: 13.5px; color: var(--text-muted);">
+            Direct transfers received without a pre-registered donor form. Link them to a pending pledge or add their phone number below.
           </div>
         </div>
 
-        <div class="table-responsive">
+        <div class="table-responsive" style="margin-bottom: 0;">
           <table>
             <thead>
               <tr>
                 <th>Reference</th>
-                <th>Sender (Bank)</th>
+                <th>Sender (Bank Alert)</th>
                 <th>Amount</th>
-                <th>Session ID / Narration</th>
-                <th>Received</th>
-                <th style="text-align: right;">Actions</th>
+                <th>Bank Narration / Raw Alert</th>
+                <th>Received At</th>
+                <th style="text-align: right;">Reconcile Actions</th>
               </tr>
             </thead>
             <tbody id="tbodyUnlinked">
-              <tr><td colspan="6" style="text-align: center; padding: 36px; color: var(--text-muted);">Loading direct transfers...</td></tr>
+              <tr>
+                <td colspan="6" style="text-align: center; padding: 32px; color: var(--text-muted);">
+                  Loading unlinked transfers...
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>
       </div>
     </div>
 
-    <!-- ========================================== -->
-    <!-- TAB 3: VERIFIED DONORS -->
-    <!-- ========================================== -->
+    <!-- Tab 3: Verified Donors & Tributes -->
     <div id="verifiedTab" class="tab-pane">
-      <div class="card" style="padding: 20px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
-          <div>
-            <h3 style="font-size: 15px; font-weight: 700; color: var(--text-main);">All Verified Donors</h3>
-            <p style="font-size: 12.5px; color: var(--text-muted);">
-              Confirmed donations published on the public tribute board. Magic tribute links can be resent via WhatsApp at any time.
-            </p>
+      <div class="card">
+        <div class="toolbar">
+          <div class="search-box">
+            <span class="search-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            </span>
+            <input type="text" id="searchVerified" placeholder="Filter verified donors...">
           </div>
-          <div style="display: flex; gap: 8px;">
-            <input type="text" id="searchVerified" placeholder="Search verified..." style="padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 13px; max-width: 220px; height: 36px;">
-            <button class="btn btn-secondary btn-sm" id="btnExportCsv">Export CSV</button>
-          </div>
+          <button class="btn btn-secondary btn-sm" id="btnExportCsv">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Export CSV</span>
+          </button>
         </div>
 
-        <div class="table-responsive">
+        <div class="table-responsive" style="margin-bottom: 0;">
           <table>
             <thead>
               <tr>
                 <th>Reference</th>
                 <th>Bank Sender</th>
-                <th>Nickname</th>
+                <th>Display Name</th>
                 <th>Amount</th>
                 <th>WhatsApp</th>
                 <th>Tribute Status</th>
                 <th>Verified Date</th>
-                <th style="text-align: right;">Actions</th>
+                <th style="text-align: right;">Manage</th>
               </tr>
             </thead>
             <tbody id="tbodyVerified">
-              <tr><td colspan="8" style="text-align: center; padding: 36px; color: var(--text-muted);">Loading verified donors...</td></tr>
+              <tr>
+                <td colspan="8" style="text-align: center; padding: 32px; color: var(--text-muted);">
+                  Loading verified donors...
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>
       </div>
     </div>
 
-    <!-- ========================================== -->
-    <!-- TAB 4: AUDIT & SYSTEM LOGS -->
-    <!-- ========================================== -->
+    <!-- Tab 4: System Audit Logs -->
     <div id="logsTab" class="tab-pane">
-      <div class="card" style="padding: 20px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
+      <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px;">
           <div>
             <h3 style="font-size: 15px; font-weight: 700; color: var(--text-main);">Permanent System & WhatsApp Audit Trail</h3>
             <p style="font-size: 12.5px; color: var(--text-muted);">
@@ -303,7 +307,7 @@
             </p>
           </div>
           <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-            <select id="logServiceFilter" style="padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 12.5px; height: 36px; background: #fff;">
+            <select id="logServiceFilter" style="padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-size: 12.5px; height: 36px; background: rgba(11, 17, 32, 0.85); color: #fff;">
               <option value="">All Services</option>
               <option value="whatsapp">WhatsApp (Baileys)</option>
               <option value="email-listener">Email Listener (PalmPay)</option>
@@ -313,7 +317,7 @@
               <option value="telegram">Telegram Alerts</option>
               <option value="system">System / Database</option>
             </select>
-            <input type="text" id="searchLogs" placeholder="Search logs..." style="padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 12.5px; max-width: 180px; height: 36px;">
+            <input type="text" id="searchLogs" placeholder="Search logs..." style="padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-size: 12.5px; max-width: 180px; height: 36px; background: rgba(11, 17, 32, 0.85); color: #fff;">
             <button class="btn btn-secondary btn-sm" id="btnRefreshLogs">Refresh</button>
             <button class="btn btn-secondary btn-sm" id="btnExportLogs">Export .txt</button>
           </div>
@@ -367,7 +371,7 @@
         <input type="hidden" id="linkDirectRef">
         <div style="margin-bottom: 16px;">
           <label style="font-size: 12.5px; font-weight: 600; display: block; margin-bottom: 6px;">Select Pending Donor:</label>
-          <select id="linkTargetSelect" required>
+          <select id="linkTargetSelect" required style="background: rgba(11, 17, 32, 0.85); color: #fff;">
             <option value="">-- Choose a pending pledge --</option>
           </select>
         </div>
