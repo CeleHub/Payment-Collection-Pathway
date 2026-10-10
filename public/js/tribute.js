@@ -1,6 +1,7 @@
 let currentRef = null;
 let currentCurrency = '₦';
 let currentHonoree = 'Our Honoree';
+let currentDonation = null;
 
 // Extract Reference Code from URL Path or Query String
 function getReferenceFromUrl() {
@@ -34,6 +35,7 @@ async function loadTributeDetails() {
     }
 
     const donation = data.donation;
+    currentDonation = donation;
     currentCurrency = data.currencySymbol || '₦';
     currentHonoree = data.honoreeName || 'Our Honoree';
 
@@ -71,11 +73,18 @@ async function loadTributeDetails() {
       document.getElementById('dispDate').innerHTML = `<span style="color: #797673;">Pending Transfer</span>`;
     }
 
-    // Preferred name / nickname is EMPTY by default
+    // Nickname Handling: Hide completely for anonymous donors to prevent identity leaks
+    const nicknameGroup = document.getElementById('nicknameGroup');
     const nicknameEl = document.getElementById('nickname');
-    if (nicknameEl) {
-      const isCustomNickname = donation.nickname && donation.nickname !== donation.first_name && donation.nickname !== donation.sender_bank_name;
-      nicknameEl.value = isCustomNickname ? donation.nickname : '';
+    if (donation.is_anonymous) {
+      if (nicknameGroup) nicknameGroup.style.display = 'none';
+      if (nicknameEl) nicknameEl.value = '';
+    } else {
+      if (nicknameGroup) nicknameGroup.style.display = 'block';
+      if (nicknameEl) {
+        const isCustomNickname = donation.nickname && donation.nickname !== donation.first_name && donation.nickname !== donation.sender_bank_name;
+        nicknameEl.value = isCustomNickname ? donation.nickname : '';
+      }
     }
 
     // Read-Only Anonymity Status Badge
@@ -120,10 +129,11 @@ if (form) {
     saveBtn.disabled = true;
     saveBtn.innerHTML = `<span>Saving changes...</span>`;
 
-    const nicknameVal = document.getElementById('nickname')?.value.trim() || '';
+    const isAnon = Boolean(currentDonation && currentDonation.is_anonymous);
+    const nicknameVal = isAnon ? '' : (document.getElementById('nickname')?.value.trim() || '');
     const finalWordsVal = document.getElementById('final_words')?.value.trim() || '';
 
-    // Anonymity is locked once created - only nickname and personal words are updated
+    // Anonymity is locked once created - only nickname (for non-anonymous) and personal words are updated
     const payload = {
       nickname: nicknameVal,
       final_words: finalWordsVal

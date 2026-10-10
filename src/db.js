@@ -175,8 +175,10 @@ if (isPostgres) {
       const firstName = data.first_name ? data.first_name.trim() : '';
       const lastName = data.last_name ? data.last_name.trim() : '';
       const fullName = (data.sender_bank_name || `${firstName} ${lastName}`).trim();
-      const nickname = (data.nickname || firstName || fullName).trim();
       const isAnonymous = Boolean(data.is_anonymous);
+      const nickname = isAnonymous
+        ? (data.nickname ? data.nickname.trim() : '')
+        : (data.nickname || firstName || fullName).trim();
       let anonymousCode = data.anonymous_code || null;
       if (isAnonymous && !anonymousCode) {
         anonymousCode = await dbService.getNextAnonymousCode();
@@ -774,8 +776,10 @@ if (isPostgres) {
       const firstName = data.first_name ? data.first_name.trim() : '';
       const lastName = data.last_name ? data.last_name.trim() : '';
       const fullName = (data.sender_bank_name || `${firstName} ${lastName}`).trim();
-      const nickname = (data.nickname || firstName || fullName).trim();
       const isAnonymous = Boolean(data.is_anonymous);
+      const nickname = isAnonymous
+        ? (data.nickname ? data.nickname.trim() : '')
+        : (data.nickname || firstName || fullName).trim();
       let anonymousCode = data.anonymous_code || null;
       if (isAnonymous && !anonymousCode) {
         anonymousCode = await dbService.getNextAnonymousCode();

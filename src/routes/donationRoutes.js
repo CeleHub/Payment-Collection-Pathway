@@ -345,7 +345,7 @@ router.get(['/tribute/:ref', '/donations/tribute/:ref'], async (req, res) => {
         amount: donation.amount,                     // IMMUTABLE
         verified_at: donation.verified_at,           // IMMUTABLE
         status: donation.status,
-        nickname: donation.nickname || donation.first_name, // MUTABLE
+        nickname: donation.is_anonymous ? (donation.nickname || '') : (donation.nickname || donation.first_name), // MUTABLE
         remark: donation.remark || '',               // MUTABLE
         final_words: donation.final_words || '',     // MUTABLE
         is_anonymous: Boolean(donation.is_anonymous),
@@ -382,9 +382,13 @@ router.put(['/tribute/:ref', '/donations/tribute/:ref'], async (req, res) => {
       return res.status(404).json({ error: 'Donation reference not found.' });
     }
 
+    const isAnon = Boolean(donation.is_anonymous);
+
     // Update ONLY mutable fields (sender_bank_name, amount, verified_at, and anonymity are untouched)
     const updated = await dbService.updateTributeDetails(ref, {
-      nickname: nickname !== undefined ? (nickname.trim() || donation.nickname || donation.first_name) : (donation.nickname || donation.first_name),
+      nickname: isAnon 
+        ? (nickname !== undefined ? nickname.trim() : (donation.nickname || ''))
+        : (nickname !== undefined ? (nickname.trim() || donation.nickname || donation.first_name) : (donation.nickname || donation.first_name)),
       remark: remark !== undefined ? remark.trim() : donation.remark,
       final_words: final_words !== undefined ? final_words.trim() : donation.final_words
     });
@@ -410,13 +414,14 @@ router.get(['/public', '/donations/public'], async (req, res) => {
       dbService.getSummaryStats()
     ]);
 
-    // Sanitize anonymous records to prevent legal bank names from leaking
+    // Sanitize anonymous records to prevent legal bank names and real names from leaking
     const sanitizedDonations = (donations || []).map(item => {
       if (item.is_anonymous) {
         const anonCode = item.anonymous_code || 'JAF-001';
         return {
           ...item,
           sender_bank_name: `Anonymous User ${anonCode}`,
+          nickname: '', // Strictly empty on public board so firstname/real identity never leaks
           first_name: 'Anonymous',
           last_name: 'User',
           is_anonymous: true,

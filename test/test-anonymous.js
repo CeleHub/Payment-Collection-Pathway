@@ -89,7 +89,17 @@ async function runTests() {
     if (found.sender_bank_name !== `Anonymous User ${anonCode}`) {
       throw new Error(`Public name not masked properly! Expected "Anonymous User ${anonCode}", got: "${found.sender_bank_name}"`);
     }
-    console.log('✅ Real legal bank name is masked completely on public dashboard!');
+    if (found.nickname !== '') {
+      throw new Error(`Privacy Leak: Anonymous donor nickname should be empty on public board, got: "${found.nickname}"`);
+    }
+    console.log('✅ Real legal bank name and nickname are masked completely on public dashboard!');
+
+    // 2b. Check tribute GET endpoint: nickname must NOT default to first name
+    const tributeGetRes = await request('GET', `/api/donations/tribute/${refCode}`);
+    if (tributeGetRes.body.donation?.nickname === 'David') {
+      throw new Error('Privacy Leak: Tribute endpoint defaulted anonymous nickname to first name "David"');
+    }
+    console.log('✅ Tribute endpoint does not default nickname to first name for anonymous donor!');
 
     // 3. Donor tries to un-anonymize via PUT /api/donations/tribute/:ref
     console.log('\n--- Test 3: Checking Donor Link Immutability for Anonymity ---');
