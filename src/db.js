@@ -82,8 +82,18 @@ if (isPostgres) {
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
 
+        CREATE TABLE IF NOT EXISTS system_logs (
+          id SERIAL PRIMARY KEY,
+          service VARCHAR(50) NOT NULL,
+          level VARCHAR(20) DEFAULT 'info',
+          message TEXT NOT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+
         CREATE INDEX IF NOT EXISTS idx_donations_ref ON donations(reference_code);
         CREATE INDEX IF NOT EXISTS idx_donations_status ON donations(status);
+        CREATE INDEX IF NOT EXISTS idx_logs_service ON system_logs(service);
+        CREATE INDEX IF NOT EXISTS idx_logs_id_desc ON system_logs(id DESC);
       `);
       console.log('✅ PostgreSQL tables verified & ready.');
     } catch (err) {
@@ -405,6 +415,50 @@ if (isPostgres) {
       if (!messageId) return false;
       await pool.query('INSERT INTO processed_emails (message_id) VALUES ($1) ON CONFLICT (message_id) DO NOTHING', [messageId]);
       return true;
+    },
+
+    addSystemLog: async (service, level, message) => {
+      try {
+        const sql = `INSERT INTO system_logs (service, level, message) VALUES ($1, $2, $3) RETURNING *`;
+        const res = await pool.query(sql, [service || 'system', level || 'info', message || '']);
+        return res.rows[0];
+      } catch (err) {
+        console.error('[DB:Log] Failed to persist system log:', err.message);
+        return null;
+      }
+    },
+
+    getSystemLogs: async ({ service, level, search, limit = 100, offset = 0 } = {}) => {
+      const conditions = [];
+      const params = [];
+      let idx = 1;
+
+      if (service) {
+        conditions.push(`service = $${idx++}`);
+        params.push(service);
+      }
+      if (level) {
+        conditions.push(`level = $${idx++}`);
+        params.push(level);
+      }
+      if (search) {
+        conditions.push(`message ILIKE $${idx++}`);
+        params.push(`%${search}%`);
+      }
+
+      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+      const countSql = `SELECT COUNT(*) FROM system_logs ${whereClause}`;
+      const dataSql = `SELECT * FROM system_logs ${whereClause} ORDER BY id DESC LIMIT $${idx++} OFFSET $${idx++}`;
+
+      const [countRes, dataRes] = await Promise.all([
+        pool.query(countSql, params),
+        pool.query(dataSql, [...params, limit, offset])
+      ]);
+
+      return {
+        total: parseInt(countRes.rows[0].count, 10),
+        logs: dataRes.rows
+      };
     }
   };
 
@@ -461,8 +515,20 @@ if (isPostgres) {
       )
     `);
 
+    db.run(`
+      CREATE TABLE IF NOT EXISTS system_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        service TEXT NOT NULL,
+        level TEXT DEFAULT 'info',
+        message TEXT NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
     db.run(`CREATE INDEX IF NOT EXISTS idx_donations_ref ON donations(reference_code)`);
     db.run(`CREATE INDEX IF NOT EXISTS idx_donations_status ON donations(status)`);
+    db.run(`CREATE INDEX IF NOT EXISTS idx_logs_service ON system_logs(service)`);
+    db.run(`CREATE INDEX IF NOT EXISTS idx_logs_id_desc ON system_logs(id DESC)`);
   });
 
   authStorage = {
@@ -840,6 +906,51 @@ if (isPostgres) {
         db.run('INSERT OR IGNORE INTO processed_emails (message_id) VALUES (?)', [messageId], (err) => {
           if (err) return reject(err);
           resolve(true);
+        });
+      });
+    },
+
+    addSystemLog: (service, level, message) => {
+      return new Promise((resolve) => {
+        const sql = `INSERT INTO system_logs (service, level, message) VALUES (?, ?, ?)`;
+        db.run(sql, [service || 'system', level || 'info', message || ''], function (err) {
+          if (err) return resolve(null);
+          resolve({ id: this.lastID, service, level, message, created_at: new Date().toISOString() });
+        });
+      });
+    },
+
+    getSystemLogs: ({ service, level, search, limit = 100, offset = 0 } = {}) => {
+      return new Promise((resolve, reject) => {
+        const conditions = [];
+        const params = [];
+
+        if (service) {
+          conditions.push(`service = ?`);
+          params.push(service);
+        }
+        if (level) {
+          conditions.push(`level = ?`);
+          params.push(level);
+        }
+        if (search) {
+          conditions.push(`message LIKE ?`);
+          params.push(`%${search}%`);
+        }
+
+        const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+        const countSql = `SELECT COUNT(*) as count FROM system_logs ${whereClause}`;
+        const dataSql = `SELECT * FROM system_logs ${whereClause} ORDER BY id DESC LIMIT ? OFFSET ?`;
+
+        db.get(countSql, params, (err, countRow) => {
+          if (err) return reject(err);
+          db.all(dataSql, [...params, limit, offset], (dataErr, rows) => {
+            if (dataErr) return reject(dataErr);
+            resolve({
+              total: countRow?.count || 0,
+              logs: rows || []
+            });
+          });
         });
       });
     }

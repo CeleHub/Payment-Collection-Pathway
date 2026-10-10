@@ -27,6 +27,14 @@ function logEvent(level, message) {
 
   const icon = level === 'error' ? '❌' : level === 'warn' ? '⚠️' : '📱';
   console.log(`${icon} [WhatsApp ${timestamp}] ${message}`);
+
+  // Persist to Neon DB / SQLite system_logs table
+  try {
+    const { dbService } = require('../db');
+    if (dbService && dbService.addSystemLog) {
+      dbService.addSystemLog('whatsapp', level, message).catch(() => {});
+    }
+  } catch (_) {}
 }
 
 // Silence verbose internal logs from Baileys
@@ -184,10 +192,21 @@ function getWhatsAppStatus() {
   };
 }
 
+async function getPersistentLogs({ limit = 100, offset = 0, search } = {}) {
+  try {
+    const { dbService } = require('../db');
+    if (dbService && dbService.getSystemLogs) {
+      return await dbService.getSystemLogs({ service: 'whatsapp', limit, offset, search });
+    }
+  } catch (_) {}
+  return { total: memoryLogs.length, logs: memoryLogs };
+}
+
 module.exports = {
   initWhatsAppBridge,
   sendBaileysMessage,
   isWhatsAppReady,
-  getWhatsAppStatus
+  getWhatsAppStatus,
+  getPersistentLogs
 };
 

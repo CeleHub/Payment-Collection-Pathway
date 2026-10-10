@@ -254,7 +254,7 @@ router.post('/webhook/bank-alert', async (req, res) => {
 /**
  * 6. WhatsApp Bridge Status & Diagnostic Endpoints
  */
-const { getWhatsAppStatus, sendBaileysMessage, initWhatsAppBridge } = require('../services/whatsappService');
+const { getWhatsAppStatus, sendBaileysMessage, initWhatsAppBridge, getPersistentLogs } = require('../services/whatsappService');
 
 router.get('/whatsapp/status', (req, res) => {
   try {
@@ -262,6 +262,40 @@ router.get('/whatsapp/status', (req, res) => {
     res.json({
       success: true,
       ...status
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/whatsapp/logs', async (req, res) => {
+  try {
+    const limit = parseInt(req.query.limit || '100', 10);
+    const offset = parseInt(req.query.offset || '0', 10);
+    const search = req.query.search || null;
+    const result = await getPersistentLogs({ limit, offset, search });
+    res.json({
+      success: true,
+      total: result.total,
+      logs: result.logs
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/system/logs', async (req, res) => {
+  try {
+    const limit = parseInt(req.query.limit || '100', 10);
+    const offset = parseInt(req.query.offset || '0', 10);
+    const service = req.query.service || null;
+    const level = req.query.level || null;
+    const search = req.query.search || null;
+    const result = await dbService.getSystemLogs({ service, level, search, limit, offset });
+    res.json({
+      success: true,
+      total: result.total,
+      logs: result.logs
     });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

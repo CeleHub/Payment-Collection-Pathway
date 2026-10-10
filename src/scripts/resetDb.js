@@ -8,6 +8,7 @@ const { pool, db, isPostgres } = require('../db');
  */
 async function resetDatabase() {
   const clearEmails = process.argv.includes('--all') || process.argv.includes('--emails');
+  const clearLogs = process.argv.includes('--all') || process.argv.includes('--logs');
   console.log(`🧹 Clearing test donation records${clearEmails ? ' and email tracking history' : ''}...`);
 
   try {
@@ -18,6 +19,12 @@ async function resetDatabase() {
         console.log('🧹 Processed email tracking was also cleared (--all).');
       } else {
         console.log('🔒 Processed email tracking preserved: Old test emails in your inbox will NOT be re-imported.');
+      }
+      if (clearLogs) {
+        await pool.query('TRUNCATE TABLE system_logs');
+        console.log('🧹 System logs were also cleared (--all).');
+      } else {
+        console.log('🔒 System logs preserved in Neon DB.');
       }
       console.log('✅ [Neon PostgreSQL] Donations cleared successfully!');
       console.log('🔒 WhatsApp login session preserved (no need to rescan QR code).');
@@ -34,6 +41,9 @@ async function resetDatabase() {
           } else {
             resolve();
           }
+          if (clearLogs) {
+            db.run('DELETE FROM system_logs');
+          }
         });
       });
       if (clearEmails) {
@@ -42,7 +52,7 @@ async function resetDatabase() {
         console.log('🔒 Processed email tracking preserved: Old test emails in your inbox will NOT be re-imported.');
       }
       console.log('✅ [SQLite] Local donations cleared successfully!');
-      console.log('🔒 WhatsApp login session preserved.');
+      console.log('🔒 WhatsApp login session & system logs preserved.');
       process.exit(0);
     } else {
       console.log('⚠️ No active database connection found.');
