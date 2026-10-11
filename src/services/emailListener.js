@@ -41,8 +41,8 @@ async function startEmailListener() {
     // Perform initial check
     await checkUnreadPalmpayEmails();
 
-    // Schedule periodic polling (defaults to 5s for near-instant reception)
-    const intervalMs = (config.imap.pollIntervalSeconds || 5) * 1000;
+    // Schedule periodic polling (defaults to 20s for mailbox stability)
+    const intervalMs = (config.imap.pollIntervalSeconds || 20) * 1000;
     pollTimer = setInterval(checkUnreadPalmpayEmails, intervalMs);
 
     imapClient.on('error', (err) => {
@@ -79,8 +79,8 @@ async function checkUnreadPalmpayEmails() {
     const lock = await imapClient.getMailboxLock('INBOX');
 
     try {
-      // Look back only recent minutes (default: 60 mins) to catch new alerts without reprocessing historical emails
-      const lookbackMinutes = config.imap.lookbackMinutes || 60;
+      // Look back only recent minutes (default: 15 mins) to catch new alerts without reprocessing historical emails
+      const lookbackMinutes = config.imap.lookbackMinutes || 15;
       const searchSince = new Date(Date.now() - lookbackMinutes * 60 * 1000);
       const searchCriteria = { since: searchSince };
       const messages = await imapClient.search(searchCriteria, { uid: true });

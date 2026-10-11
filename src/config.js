@@ -41,8 +41,8 @@ module.exports = {
     secure: process.env.IMAP_SECURE !== 'false',
     user: process.env.IMAP_USER || '',
     pass: process.env.IMAP_PASS || '',
-    pollIntervalSeconds: parseInt(process.env.IMAP_POLL_INTERVAL || '5', 10),
-    lookbackMinutes: parseInt(process.env.IMAP_LOOKBACK_MINUTES || '60', 10)
+    pollIntervalSeconds: parseInt(process.env.IMAP_POLL_INTERVAL || '20', 10),
+    lookbackMinutes: parseInt(process.env.IMAP_LOOKBACK_MINUTES || '15', 10)
   },
 
   // Outbound Email (SMTP) & Admin 2FA Notifications
